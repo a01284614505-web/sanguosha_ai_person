@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from .card_system import option_label
+from .card_system import armor_blocks_slash, option_label
 from .card_table import CARD_TABLE, card_label
 from .card_text import CARD_TEXT, NATURE_CARD_TEXT
 from . import hero_draft
@@ -55,7 +55,7 @@ def model_call_kwargs(player) -> Dict[str, Any]:
 from .seats import seat_of, player_of, player_label
 from .prompt_trace import capture
 from .tactical_context import RISK_GUIDANCE, goal_block, clean_plan, feedback
-from . import card_knowledge, peixiu, tactical_evidence
+from . import card_knowledge, peixiu, rule_turn_resources, tactical_evidence
 from .strategy_library import select_examples, examples_prompt
 
 
@@ -127,7 +127,7 @@ class WorldbookManager:
             "- 回合流程：准备 → 判定 → 摸牌 → 出牌 → 弃牌 → 结束。",
             "- 出牌阶段每回合限用1张【杀】（技能可突破）；手牌上限等于当前体力值。",
             "- 体力降到0进入濒死，按座次逐个询问救援；濒死者本人可使用【桃】或【酒】，其他角色只能使用【桃】；无人施救即阵亡。",
-            "- 身份局胜负：主公与忠臣需杀光反贼与内奸；反贼杀死主公即胜；内奸需最后与主公单挑取胜。",
+            "- 身份局胜负：主公与忠臣需杀光反贼与内奸；主公阵亡时，若仅剩内奸则内奸胜，否则反贼胜；内奸需最后与主公单挑取胜。",
             "- 身份奖惩：任何角色杀死反贼后摸3张牌；主公杀死忠臣须弃置所有手牌和装备区的牌。",
             "- 属性伤害：火【杀】/雷【杀】、【火攻】、【闪电】造成属性伤害；处于连环状态的角色受到属性伤害时，"
             "其他连环角色依次受到同样的伤害（从当前回合角色起按座次）。",
@@ -920,10 +920,75 @@ class AIDecision:
             return lambda p: (0 if (stance(p) < 0 if stronger_pro else stance(p) > 0) and p.id != lord.id else 1,)
         return lambda p: (0,)
 
+    @staticmethod
+    def _single_slash(action):
+        return (action.get("type") == "play_card"
+                and (action.get("card") or {}).get("name") == "杀"
+                and bool(action.get("valid_targets"))
+                and not action.get("valid_target_groups")
+                and not action.get("valid_target_pairs")
+                and action.get("target_count", 1) == 1)
+
+    def _rule_slash_pairs(self, player, playable):
+        """Rank the existing legal single-Slash pairs using only visible armor.
+
+        Keep the existing identity/ledger policy among targets that a card can
+        affect. This layer does not guess the target's hand or simulate skills.
+        """
+        weapon = getattr(player.equipment.get("weapon"), "name", None)
+        if weapon == "青釭剑" or weapon == "雌雄双股剑":
+            # No armor obstacle / an attack can draw or discard before immunity.
+            return None
+        state = self.engine.game_state
+        candidates = [a for a in playable if self._single_slash(a)]
+        by_id = {p.id: p for p in state.players}
+        viable = {}
+        has_relevant_armor = False
+        for action in candidates:
+            card = action["card"]
+            nature = card.get("nature") or ("fire" if weapon == "朱雀羽扇" else None)
+            for pid in action["valid_targets"]:
+                target = by_id.get(pid)
+                if target is None:
+                    continue
+                if getattr(target, "chained", False) or self.engine.skill_manager.has_skill(target, "流离"):
+                    # Transferred targets and chain damage need a broader valuation.
+                    return None
+                armor = getattr(target.equipment.get("armor"), "name", None)
+                has_relevant_armor |= armor in {"仁王盾", "藤甲"}
+                if not armor_blocks_slash(armor, card.get("suit"), nature):
+                    viable.setdefault(pid, []).append((action, armor, nature))
+
+        if not has_relevant_armor:
+            return None
+        # A loyalist must not redirect a blocked attack onto the public lord.
+        lord_ids = {p.id for p in state.players if p.identity_revealed and p.identity == "lord"}
+        if player.identity in ("lord", "loyalist", "spy"):
+            # The spy should also avoid finishing the public lord while others live.
+            if player.identity != "spy" or sum(p.alive for p in state.players) > 2:
+                for pid in lord_ids:
+                    viable.pop(pid, None)
+        target_ids = self._choose_target(player, list(viable))
+        if not target_ids:
+            return {}, []
+        options = viable[target_ids[0]]
+        action, _, _ = max(options, key=lambda row: row[1] == "藤甲" and row[2] == "fire")
+        return action, target_ids
+
     def simple_ai_decision(self, player, available_actions: List[Dict]) -> Dict:
         if not available_actions:
             return {"action": {"type": "end_phase"}, "target_ids": []}
 
+        keeping_rescue = False
+        if player is not None:
+            healing, available_actions, keeping_rescue = rule_turn_resources.check_turn(
+                self.engine, player, available_actions)
+            if healing is not None:
+                action, target = healing
+                return {"action": dict(action), "target_ids": [target], "chat": "",
+                        "reasoning": "规则AI：先用青囊抬高一血主公"}
+        if not available_actions:
+            return {"action": {"type": "end_phase"}, "target_ids": []}
         playable = [a for a in available_actions if a.get("type") != "end_phase"]
         priorities = []
         if player and player.hp < player.max_hp:
@@ -979,12 +1044,22 @@ class AIDecision:
         if not selected:
             selected = next((a for a in available_actions if a.get("type") == "end_phase"), available_actions[-1])
 
+        if (player and ablation.get("rule_slash_pairs", True) is not False
+                and self._single_slash(selected)):
+            pair = self._rule_slash_pairs(player, playable)
+            if pair is not None:
+                chosen, targets = pair
+                if not chosen:
+                    remainder = [a for a in available_actions if not self._single_slash(a)]
+                    return self.simple_ai_decision(player, remainder)
+                return {"action": dict(chosen), "target_ids": targets, "chat": "",
+                        "reasoning": "规则AI：比较合法杀与公开防具"}
         action = dict(selected)
         return {
             "action": action,
             "target_ids": self._normalize_targets(action, [], player),
             "chat": "",
-            "reasoning": "规则AI兜底",
+            "reasoning": "规则AI：结束出牌，保留主公救援牌" if keeping_rescue and action.get("type") == "end_phase" else "规则AI兜底",
         }
 
     # ---------- 场外响应的真决策 ----------
@@ -1268,6 +1343,10 @@ class AIDecision:
             return [0] if choices else []
 
         if kind == "choose_players":
+            if (request.get("skill_name") == "木牛流马" and request.get("min_n") == 0
+                    and request.get("cancelable", True)
+                    and rule_turn_resources.keep_wooden_ox(self.engine, player)):
+                return []
             cand_ids = request.get("candidate_ids") or []
             all_players = (request.get("context") or {}).get("all_players") or []
             intent = (request.get("context") or {}).get("intent", "harm")

@@ -5,7 +5,7 @@ import inspect
 import logging
 from typing import TYPE_CHECKING
 
-from . import card_flow
+from . import card_flow, rule_turn_resources
 from .card_table import CARD_TABLE
 from .state_manager import Phase
 
@@ -216,6 +216,8 @@ class PhaseController:
             key=lambda c: (KEEP_SCORE.get(c.name, 20), c.rank),
         )
         trustee = getattr(self.engine, "_trustee_active", False) if self.engine else False
+        if player.is_ai or trustee:
+            ordered = rule_turn_resources.discard_order(self.engine, player, player.hand)
         if self.engine and not player.is_ai and not trustee:
             try:
                 choice = await self.engine.ask_choose_cards_result(

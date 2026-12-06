@@ -21,6 +21,12 @@ logger = RolloutLogger(__name__)
 WUXIEABLE = frozenset(name for name, spec in CARD_TABLE.items() if spec.wuxie_targetable)
 
 
+def armor_blocks_slash(armor, suit, nature):
+    """Static armor immunity after weapon/skill changes have been applied."""
+    return ((armor == "仁王盾" and suit in ("spade", "club"))
+            or (armor == "藤甲" and not nature))
+
+
 def make_pass_option() -> dict:
     """「不响应」候选。任何响应请求的候选列表末项恒为它（唯一定义处）。"""
     return {
@@ -396,8 +402,7 @@ class CardSystem:
         event["resolved_base_damage"] = base_damage
         shan_required = event['shanRequired']
         armor = None if event.get("ignore_armor") else getattr(target.equipment.get("armor"), "name", None)
-        if ((armor == "仁王盾" and event["card"].suit in ("spade", "club"))
-                or (armor == "藤甲" and not event.get("nature"))):
+        if armor_blocks_slash(armor, event["card"].suit, event.get("nature")):
             self._slash_outcome(target, "immune")
             return True
         
@@ -1665,7 +1670,7 @@ class CardSystem:
             return True
         chosen = await self.engine.ask_choose_players(
             player, "是否将【木牛流马】移动给另一名角色？", recipients,
-            min_n=0, max_n=1, cancelable=True,
+            min_n=0, max_n=1, cancelable=True, skill_name="木牛流马",
         )
         if self.engine.game_aborted:
             return True
