@@ -33,7 +33,7 @@ android {
     namespace 'org.sanguosha.tavern'
     compileSdk 35
     defaultConfig {
-        applicationId 'org.sanguosha.tavern'
+        applicationId 'org.sanguosha.tavern.release'
         minSdk 29
         targetSdk 35
         versionCode 3
