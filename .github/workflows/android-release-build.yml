@@ -41,10 +41,13 @@ jobs:
           grep -F "sdkVersion:'29'" /tmp/apk-badging.txt
           grep -F "native-code: 'arm64-v8a'" /tmp/apk-badging.txt
           grep -F "versionName='0.1.0'" /tmp/apk-badging.txt
-          grep -E "application-icon-[0-9]+:.*ic_launcher" /tmp/apk-badging.txt
+          grep -E "^application-icon-[0-9]+:" /tmp/apk-badging.txt
           python - "$apk" <<'PYAPK'
-          import io, sys, zipfile
+          import io, re, sys, zipfile
+          from pathlib import Path
           with zipfile.ZipFile(sys.argv[1]) as apk:
+              icons = re.findall(r"^application-icon-[0-9]+:\x27([^\x27]+)\x27", Path("/tmp/apk-badging.txt").read_text(), re.M)
+              assert icons and all(name in apk.namelist() for name in icons), icons
               with zipfile.ZipFile(io.BytesIO(apk.read("assets/chaquopy/app.imy"))) as app:
                   names = app.namelist()
                   assert "sg_assets/frontend/assets/favicon.png" in names
