@@ -32,6 +32,7 @@ from game_engine.protocol import INBOUND, OUTBOUND, ENGINE_EVENT, ENGINE_EVENT_M
 from game_engine.recovery import RecoveryStore, dump_engine, restore_engine
 from game_engine.skill_parity_certification import REPORT_PATH, report_is_current
 from game_engine import runtime_paths
+from game_engine.skin_links import read_image_link
 from game_engine.skin_store import MAX_UPLOAD_BYTES as MAX_SKIN_UPLOAD_BYTES, SkinError, SkinStore
 BASE_DIR = Path(__file__).resolve().parent
 HTTP_PORT = 8_888
@@ -1157,6 +1158,14 @@ class CustomHandler(SimpleHTTPRequestHandler):
                 self._send_json(200, {"success": True, "upload": result, **store.state(first("profile_id"))})
                 return
             body = self._read_json_body(max_bytes=16_000, require_object=True)
+            if request_path == "/api/skins/import-link":
+                profile_id = validate_profile_id(body.get("profile_id"))
+                hero_id = body.get("hero_id")
+                store.check_hero(hero_id)
+                image, mime, label = read_image_link(body.get("url"))
+                result = store.save_upload(profile_id, hero_id, image, mime, label=label, select="1")
+                self._send_json(200, {"success": True, "upload": result, **store.state(profile_id)})
+                return
             if request_path == "/api/skins/select":
                 state = store.select(body.get("profile_id"), body.get("hero_id"), body.get("skin_id"))
             else:
@@ -1314,7 +1323,7 @@ class CustomHandler(SimpleHTTPRequestHandler):
                 logging.getLogger(__name__).error("保存称号失败: %s", exc)
                 self._send_json(500, {"success": False, "message": "称号保存失败"})
             return
-        if request_path in ("/api/skins/upload", "/api/skins/select", "/api/skins/delete"):
+        if request_path in ("/api/skins/upload", "/api/skins/select", "/api/skins/delete", "/api/skins/import-link"):
             self._handle_skins_post(request_path, parse_qs(urlsplit(self.path).query))
             return
         if request_path == "/api/models":

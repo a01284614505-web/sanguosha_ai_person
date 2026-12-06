@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#17110c">
     <title>三国杀酒馆 · 对局</title>
     <link rel="icon" type="image/png" href="assets/favicon.png">
-    <link rel="stylesheet" href="css/sgs.css?v=20261025c">
-    <link rel="stylesheet" href="css/game.css?v=20261023u8">
+    <link rel="stylesheet" href="css/sgs.css?v=20261206ui1">
+    <link rel="stylesheet" href="css/game.css?v=20261206ui1">
     <link rel="stylesheet" href="css/table_v3.css?v=20261023p1">
     <link rel="stylesheet" href="css/hero_draft.css?v=20261024h2">
     <link rel="stylesheet" href="css/table_m4.css?v=20261025a">
@@ -47,9 +47,9 @@
                 <div class="hud-goal" id="goalText" hidden></div>
             </div>
             <div class="hud-tools">
-                <button class="icon-btn chat-toggle" id="chatToggle" type="button" aria-label="打开席间聊天" aria-expanded="false"><span class="ic" data-icon="chat"></span><i class="unread" id="chatUnread" hidden></i></button>
+                <button class="icon-btn chat-toggle" id="chatToggle" type="button" aria-label="显示席间与战报" aria-controls="sidePanel" aria-expanded="false"><span class="ic" data-icon="chat"></span><i class="unread" id="chatUnread" hidden></i></button>
                 <!-- 手机上战报在顶栏打开（原来浮在 3 号座位上的"战报 ›"不再显示） -->
-                <button class="icon-btn log-toggle" id="logToggle" type="button" aria-label="打开战报" title="战报"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg></button>
+                <button class="icon-btn log-toggle" id="logToggle" type="button" aria-label="打开战报" aria-controls="sidePanel" title="战报"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg></button>
                 <button class="icon-btn" id="pauseBtn" type="button" aria-label="暂停对局" title="暂停对局"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="7" y="5" width="3.4" height="14" rx="1"/><rect x="13.6" y="5" width="3.4" height="14" rx="1"/></svg></button>
                 <button class="btn small" id="trusteeBtn" type="button">托管</button>
                 <button class="icon-btn" id="sbtn" type="button" aria-label="全局设置" title="全局设置"><span class="ic" data-icon="gear"></span></button>
@@ -119,11 +119,11 @@
     </section>
 
     <!-- 席间：聊天 + 战报 -->
-    <aside class="side-panel" id="sidePanel" aria-label="席间">
+    <aside class="side-panel" id="sidePanel" aria-label="席间与战报">
         <div class="sp-tabs" role="tablist">
             <button role="tab" type="button" id="tabChat" aria-selected="true" aria-controls="chatPane">席间</button>
             <button role="tab" type="button" id="tabLog" aria-selected="false" aria-controls="logPane">战报<i class="unread" id="logUnread" hidden></i></button>
-            <button class="sp-close" type="button" id="sideClose" aria-label="收起"><span class="ic" data-icon="close"></span></button>
+            <button class="sp-close" type="button" id="sideClose" aria-label="收起席间与战报"><span class="ic" data-icon="close"></span></button>
         </div>
         <div class="sp-pane" id="chatPane" role="tabpanel" aria-labelledby="tabChat">
             <div class="chat-list" id="chatList" aria-live="polite"></div>
@@ -230,12 +230,12 @@
 
 <script src="js/protocol.js?v=20261018c"></script>
 <script src="js/card_info.js?v=20261018c"></script>
-<script src="js/sgs_common.js?v=20261025b"></script>
+<script src="js/sgs_common.js?v=20261206ui2"></script>
 <script src="js/audio.js?v=20261020f6"></script>
 <script src="js/ws_client.js?v=20261024b3"></script>
-<script src="js/global_settings.js?v=20261025a"></script>
+<script src="js/global_settings.js?v=20261206ui1"></script>
 <script src="js/connection_library.js?v=20261025c"></script>
-<script src="js/chat_panel.js?v=20261023u6"></script>
+<script src="js/chat_panel.js?v=20261206ui1"></script>
 <script src="js/hero_draft_panel.js?v=20261024h1"></script>
 <script src="js/fx_bolt.js?v=20261024b3"></script>
 <script src="js/game_main.js?v=viewer-id-1"></script>

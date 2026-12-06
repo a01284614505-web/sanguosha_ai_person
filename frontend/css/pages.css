@@ -21,8 +21,17 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 340px;
     gap: 20px;
-    align-items: stretch;
+    align-items: start;
+    grid-template-areas: "mode seat" "guests seat";
+    grid-template-rows: auto 1fr;
 }
+.lobby-grid > .mode-hall { grid-area: mode; }
+.lobby-grid > .seat-panel { grid-area: seat; }
+.lobby-grid > .guests { grid-area: guests; margin: 0; }
+.lobby-section-note { font: normal 13px var(--font-ui); color: var(--text-dim); }
+.lobby-options { border-top: 1px solid var(--rule); padding-top: 10px; }
+.lobby-options summary { color: var(--heading); cursor: pointer; font-weight: 600; }
+.lobby-option-fields { display: grid; gap: 12px; margin-top: 12px; }
 
 /* 主模式牌匾 */
 .mode-hall {
@@ -136,8 +145,10 @@
 .mode-choice.selected { border-color: var(--text-gold); box-shadow: 0 0 0 1px var(--text-gold), 0 8px 24px rgba(0,0,0,.22); }
 .mode-choice small { color: var(--text-dim); line-height: 1.45; }
 .locked-mode { padding: 14px 16px; display: flex; align-items: center; gap: 12px; opacity: .62; }
-#modeCards .mode-choice { opacity: 1; }
-#modeCards .mode-choice .brush { color: var(--text-gold); }
+#modeCards .mode-choice { display: grid; align-items: start; justify-items: start; gap: 5px; min-width: 0; opacity: 1; }
+#modeCards .mode-choice .brush { color: var(--text-gold); font-size: clamp(17px, 2vw, 24px); line-height: 1.25; }
+#modeCards .mode-choice small { margin: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+#modeCards .mode-choice .mode-closed-tag { position: static; }
 .locked-mode .brush { font-size: 26px; color: var(--text-dim); }
 .locked-mode small { margin-left: auto; font-size: 12px; color: var(--text-faint); border: 1px solid var(--field-line); padding: 1px 8px; border-radius: 10px; }
 
@@ -329,6 +340,7 @@ pre.preview { margin: 0; padding: 10px; border-radius: 6px; background: var(--in
 /* ============================== 响应式 ============================== */
 @media (max-width: 960px) {
     .lobby-grid, .pick-layout, .result-grid { grid-template-columns: 1fr; }
+    .lobby-grid { grid-template-areas: "mode" "seat" "guests"; grid-template-rows: auto; }
     .guest-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .hero-detail { position: static; }
 }
@@ -463,3 +475,14 @@ pre.preview { margin: 0; padding: 10px; border-radius: 6px; background: var(--in
 }
 .resume-warn { margin: -2px 0 0; font-size: 12px; color: #e9b48a; text-align: center; }
 .resume-warn[hidden] { display: none; }
+
+/* 将玩家常用设置与开发信息分开，保持与大厅相同的色彩和控件。 */
+.settings-page { display: grid; gap: 18px; }
+.settings-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 20px; }
+.settings-intro h1 { margin: 0; font-size: clamp(30px, 6vw, 44px); line-height: 1.2; }
+.settings-intro p { margin: 7px 0 0; color: var(--text-dim); }
+.settings-advanced { padding: 16px 20px; }
+.settings-advanced > summary { cursor: pointer; color: var(--heading); font-weight: 600; }
+.settings-advanced > p { margin: 12px 0 0; }
+.settings-advanced-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); margin-top: 12px; }
+.settings-advanced-grid > .frame { min-width: 0; padding: 14px; }

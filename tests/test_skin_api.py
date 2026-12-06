@@ -7,6 +7,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import game_server
 from game_engine.skin_store import SkinStore
@@ -78,6 +79,22 @@ class SkinApiTest(unittest.TestCase):
         self.assertEqual(self.call("/api/skins?profile_id=sync_b")[1]["selection"], {})
         # 别的档案不能凭 skin_id 读图
         self.assertEqual(self.call(f"/api/skins/image?profile_id=sync_b&hero_id=caocao&skin_id={skin_id}", raw=True)[0], 404)
+
+    def test_link_import_reuses_private_upload_and_write_marker(self):
+        body = {"profile_id": "link_a", "hero_id": "caocao",
+                "url": "https://raw.githubusercontent.com/fan/paint/main/hero.png"}
+        with patch.object(game_server, "read_image_link",
+                          return_value=(png(), "image/png", "hero")) as fetch:
+            self.assertEqual(self.call("/api/skins/import-link", body)[0], 403)
+            fetch.assert_not_called()
+            status, result, _ = self.call("/api/skins/import-link", body, headers=self.WRITE)
+            self.assertEqual(status, 200, result)
+            fetch.assert_called_once_with(body["url"])
+        saved = result["selection"]["caocao"]
+        self.assertEqual(saved["skin_id"], result["upload"]["skin_id"])
+        self.assertEqual(self.call(saved["url"], raw=True)[1], png())
+        self.assertEqual(self.call("/api/skins?profile_id=link_b")[1]["selection"], {})
+        self.assertNotIn("githubusercontent", json.dumps(result))
 
     def test_select_default_delete_roundtrip(self):
         up = self.upload("rt", "liubei", webp(), "image/webp")[1]["upload"]["skin_id"]

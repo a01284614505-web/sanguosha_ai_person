@@ -746,3 +746,13 @@ dialog.sgs-dialog[open] { animation: dlg-in .18s var(--ease); }
 .card.nat-thunder .c-name { color: #5b3fc4; text-shadow: 0 0 6px rgba(91, 63, 196, .35); }
 .card.nat-fire { box-shadow: inset 0 0 0 2px rgba(210, 50, 31, .55), 0 0 10px rgba(210, 50, 31, .28); }
 .card.nat-thunder { box-shadow: inset 0 0 0 2px rgba(91, 63, 196, .55), 0 0 10px rgba(91, 63, 196, .28); }
+
+/* 主导航在各独立页保持同样的入口，小屏可自然折行。 */
+.topbar.site-topbar { flex-wrap: wrap; }
+.topbar .site-nav { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) {
+    .topbar .site-nav { flex: 1 1 100%; margin-left: 0; justify-content: flex-start; }
+    .topbar.site-topbar .logo-text { display: inline; }
+}
+
+.card img.card-paint { width:64%; object-fit:contain; pointer-events:none; }

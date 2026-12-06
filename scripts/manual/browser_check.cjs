@@ -67,7 +67,7 @@ const skip = (name, reason) => results.push({group: curGroup, name, status: 'ski
   }
 
   // ---- 公用步骤 -------------------------------------------------------------------------
-  const isDrawer = () => page.evaluate(() => getComputedStyle(document.getElementById('chatToggle')).display !== 'none');
+  const isDrawer = () => page.evaluate(() => matchMedia('(max-width: 1100px)').matches);
   // 手机上侧栏是抽屉：先点右上角聊天钮展开；宽屏常驻，什么都不用做。
   const openSide = async () => {
     if (await isDrawer() && !(await page.locator('#sidePanel.open').count())) await page.locator('#chatToggle').click();
@@ -97,6 +97,7 @@ const skip = (name, reason) => results.push({group: curGroup, name, status: 'ski
     } catch (_) { /* 没有身份卡就随机身份，回合可能来得晚，turnWait 兜底 */ }
     // 作弊模式勾选会被大厅记在本地偏好里，所以每次开局都显式设置，不依赖上一局；
     // 放在点「开始」之前，避开大厅初始化期间按偏好重置复选框。
+    await page.locator('.lobby-options summary').click();
     await page.locator('#cheatMode').setChecked(!!opts.cheat);
     await page.locator('#chatLevel').selectOption(opts.level || 'normal');
     // 大厅默认已是正式选将；原有各组依赖"自由选将"的 select_hero 流程，所以默认勾上自由选将，行为与改动前一致。
@@ -338,7 +339,7 @@ const skip = (name, reason) => results.push({group: curGroup, name, status: 'ski
     // 前面的组可能把"自由选将"勾选记进了本地偏好，这里清掉再看真正的默认值
     await page.evaluate(() => { try { localStorage.removeItem('lobbyPrefs'); } catch (_) {} });
     await page.reload({waitUntil: 'domcontentloaded'});
-    await page.waitForSelector('#freeDraft');
+    await page.waitForSelector('#freeDraft', {state: 'attached'});
     pass('lobby: 自由选将默认关闭', await page.locator('#freeDraft').isChecked() === false);
     await startGame({draft: 'standard'});
     await page.waitForSelector('#heroDraft .hd-card', {timeout: 30000});
@@ -363,6 +364,7 @@ const skip = (name, reason) => results.push({group: curGroup, name, status: 'ski
     await gotoLobby();
     await page.evaluate(() => { try { sessionStorage.removeItem('activeGame'); } catch (_) {} });
     await page.locator('#playerName').fill(PLAYER_NAME);
+    await page.locator('.lobby-options summary').click();
     await page.locator('#freeDraft').setChecked(true);
     await page.locator('#startGameBtn').click();
     await page.waitForURL('**/select_hero.html', {timeout: 10000});

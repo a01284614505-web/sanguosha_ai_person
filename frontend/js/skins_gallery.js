@@ -88,7 +88,7 @@
         const cur = tiles.find(t => t.skinId === current) || tiles[0];
         $('skPanelTitle').textContent = shortName(h);
         $('skPanelSub').textContent = (h.faction || '群') + '势力 · 当前：' + cur.label;
-        $('skCurrentArt').innerHTML = '<img src="' + esc(cur.url) + '" alt="' + esc(shortName(h)) + '当前皮肤" onerror="this.onerror=null;this.src=\'' + esc(SGS.defaultHeroImageURL(openId)) + '\'">';
+        $('skCurrentArt').innerHTML = SGS.heroImgHTML(h.id, shortName(h));
         $('skResetBtn').disabled = current === null;
         const html = tiles.map(t => {
             const on = t.skinId === current;
@@ -98,7 +98,8 @@
             return '<div class="sk-tile-wrap"><button type="button" class="' + cls + '" data-skin="' + esc(t.skinId || '') + '" data-kind="' + t.kind + '" aria-pressed="' + on + '" aria-label="' +
                 esc(t.label) + (on ? '，使用中' : '，点一下使用') + '">' +
                 '<span class="sk-tile-art">' + (on ? '<span class="sk-badge">✓ 使用中</span>' : '') +
-                '<img src="' + esc(t.url) + '" alt=""' + lazy + ' data-tile-url="' + esc(t.url) + '"></span>' +
+                '<img src="' + esc(t.url) + '" alt=""' + lazy + ' data-tile-url="' + esc(t.url) + '"' +
+                (t.kind === 'default' ? ' data-fallback="' + esc(shortName(h).replace(/^界/, '').charAt(0)) + '" onerror="SGS.imgFallback(this)"' : '') + '></span>' +
                 '<span class="sk-tile-cap">' + esc(t.label) + '</span></button>' +
                 (t.kind === 'upload' ? '<button type="button" class="sk-del" data-del="' + esc(t.skinId) + '" aria-label="删除 ' + esc(t.label) + '"><span class="ic" data-icon="close"></span></button>' : '') + '</div>';
         }).join('') +
@@ -283,6 +284,116 @@
         });
     }
 
+    // ------------------------------------------------------------ 预缓存候选资源
+    let downloadSelection = null;
+    let downloadJob = null;
+
+    function batchItems(index) {
+        const all = new Map();
+        Object.entries(index.heroes || {}).forEach(([hero, rows]) => {
+            if (!Array.isArray(rows)) return;
+            rows.forEach(row => {
+                if (!row || !/^nn_[0-9]{1,4}$/.test(row.skin_id)) return;
+                // Only follow the local, read-only image endpoint with catalogued IDs.
+                const path = '/api/skins/image?hero_id=' + encodeURIComponent(hero) +
+                    '&skin_id=' + encodeURIComponent(row.skin_id);
+                all.set(path, { path, bytes: Number(row.bytes) || 0, cached: !!row.cached });
+            });
+        });
+        return [...all.values()];
+    }
+
+    async function previewDownloads() {
+        if (downloadJob || downloadSelection) return;
+        const button = $('skDownloadAll');
+        const status = $('skDownloadStatus');
+        button.disabled = true;
+        try {
+            // Gallery previews may already have cached some pictures since page load.
+            catalog = await api('/api/skins/catalog');
+            const all = batchItems(catalog), pending = all.filter(row => !row.cached);
+            $('skDownloadProgress').hidden = true;
+            if (!all.length) { status.textContent = '目录里没有可下载的候选皮肤。'; return; }
+            if (!pending.length) { status.textContent = '全部 ' + all.length + ' 张皮肤已缓存。'; return; }
+            downloadSelection = { pending, cached: all.length - pending.length };
+            const bytes = pending.reduce((sum, row) => sum + row.bytes, 0);
+            const size = bytes ? '，约 ' + Math.ceil(bytes / 1000000) + ' MB' : '';
+            $('skDownloadWarning').textContent = '还有 ' + pending.length + ' 张候选皮肤没缓存' + size +
+                '。如果运行游戏的设备连不上 GitHub，或网络环境不允许下载，部分或全部图片可能下不下来。已选的皮肤不会改变。';
+            const dialog = $('skDownloadDialog');
+            dialog.returnValue = '';
+            dialog.showModal();
+        } catch (error) {
+            downloadSelection = null;
+            status.textContent = '读取下载目录失败：' + error.message;
+        } finally {
+            if (!downloadSelection) button.disabled = false;
+        }
+    }
+
+    async function runDownloads(selection) {
+        const {pending, cached} = selection;
+        const button = $('skDownloadAll'), stop = $('skStopDownload');
+        const progress = $('skDownloadProgress'), status = $('skDownloadStatus');
+        const job = { controller: new AbortController(), reason: '' };
+        downloadJob = job;
+        button.disabled = true;
+        stop.hidden = false;
+        progress.max = pending.length;
+        progress.hidden = false;
+        let next = 0, success = 0, failed = 0, failedInARow = 0;
+        function show(prefix) {
+            progress.value = success + failed;
+            status.textContent = prefix + ' 已有缓存 ' + cached + ' 张，本次下载 ' + success +
+                ' 张，失败 ' + failed + ' 张，剩余 ' + (pending.length - success - failed) + ' 张。';
+        }
+        show('下载中。');
+        async function worker() {
+            while (!job.controller.signal.aborted && next < pending.length) {
+                const item = pending[next++];
+                try {
+                    const response = await fetch(item.path, { cache: 'no-store', signal: job.controller.signal });
+                    if (!response.ok || !/^image\//i.test(response.headers.get('Content-Type') || ''))
+                        throw new Error('图片下载失败');
+                    await response.arrayBuffer();
+                    success++;
+                    failedInARow = 0;
+                } catch (_) {
+                    if (job.controller.signal.aborted) return;
+                    failed++;
+                    if (++failedInARow >= 6) {
+                        job.reason = '连续下载失败，已暂停。检查网络后可重试。';
+                        job.controller.abort();
+                    }
+                }
+                show('下载中。');
+            }
+        }
+        try {
+            await Promise.all(Array.from({ length: Math.min(3, pending.length) }, worker));
+            show(job.reason || (failed ? '下载结束。检查网络后可重试未缓存的图片。' : '全部候选皮肤已可离线使用。'));
+        } finally {
+            downloadJob = null;
+            stop.hidden = true;
+            button.disabled = false;
+        }
+    }
+
+    function bindDownloads() {
+        $('skDownloadAll').addEventListener('click', previewDownloads);
+        $('skDownloadDialog').addEventListener('close', () => {
+            const selection = downloadSelection;
+            downloadSelection = null;
+            if (selection && $('skDownloadDialog').returnValue === 'download') runDownloads(selection);
+            else $('skDownloadAll').disabled = false;
+        });
+        $('skStopDownload').addEventListener('click', () => {
+            if (!downloadJob) return;
+            downloadJob.reason = '已停止下载。下次可以继续缓存未完成的图片。';
+            downloadJob.controller.abort();
+        });
+    }
+
     // ------------------------------------------------------------ 事件与启动
     function bind() {
         $('skHeroGrid').addEventListener('click', (e) => { const b = e.target.closest('.sk-hero'); if (b) openPanel(b.dataset.hero); });
@@ -317,6 +428,27 @@
         $('skTiles').addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG') explainTileFailure(e.target); }, true);
         $('skResetBtn').addEventListener('click', resetDefault);
         $('skImportTop').addEventListener('click', () => $('skFile').click());
+        $('skLinkForm').addEventListener('submit', async event => {
+            event.preventDefault();
+            const id = openId, url = $('skLink').value.trim(), button = $('skImportLink');
+            if (!id || !url || busyKey) return;
+            busyKey = 'link';
+            button.disabled = true;
+            setStatus('正在导入图片…');
+            try {
+                const next = await postJSON('/api/skins/import-link', {profile_id: PROFILE, hero_id: id, url});
+                busyKey = '';
+                applyState(next);
+                if (openId === id) setStatus('链接已导入并设为使用中。');
+                $('skLink').value = '';
+            } catch (error) {
+                if (openId === id) setStatus(error.message, true);
+            } finally {
+                busyKey = '';
+                button.disabled = false;
+            }
+        });
+
         $('skFile').addEventListener('change', (e) => {
             const file = e.target.files && e.target.files[0];
             e.target.value = '';
@@ -327,6 +459,7 @@
 
     async function init() {
         bind();
+        bindDownloads();
         initSync();
         try {
             const [heroData, stateData] = await Promise.all([
@@ -340,6 +473,7 @@
             $('skError').textContent = error.message;
             return;
         }
+        $('skDownloadAll').disabled = false;
         try { catalog = await api('/api/skins/catalog'); }
         catch (error) { catalogError = 'noname 候选目录读取失败：' + error.message; }
         migrate().catch(() => {});

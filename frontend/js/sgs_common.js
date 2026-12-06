@@ -131,9 +131,9 @@
         else if (DELAYED[name]) typeTag = '<span class="c-type delay">延时</span>';
         else if (card.card_type === 'trick') typeTag = '<span class="c-type trick">锦囊</span>';
         else if (card.card_type === 'equipment') typeTag = '<span class="c-type equipment">装备</span>';
-        const artHTML = art
-            ? '<div class="c-art" style="background-image:url(' + art + ')"></div>'
-            : '<div class="c-art text-art">' + esc(name.charAt(0)) + '</div>';
+        const textArt = '<div class="c-art text-art" aria-hidden="true"' + (art ? ' hidden' : '') + '>' + esc(name.charAt(0)) + '</div>';
+        const artHTML = textArt + (art ? '<img class="c-art card-paint" src="' + esc(art) +
+            '" alt="" onerror="this.hidden=true;this.previousElementSibling.hidden=false">' : '');
         const corner = s.sym
             ? '<div class="c-corner ' + (s.red ? 'red' : 'black') + '"><span>' + esc(rankText(card.rank)) + '</span><span class="suit">' + s.sym + '</span></div>'
             : '';
@@ -265,6 +265,20 @@
             const next = heroImageURL(img.dataset.heroId);
             if (next && img.getAttribute('src') !== next) { delete img.dataset.skinFallbackChecked; img.setAttribute('src', next); }
         });
+        document.querySelectorAll('[data-hero-placeholder]').forEach(div => {
+            const hero = div.dataset.heroPlaceholder;
+            const next = skinMap[hero];
+            if (!next) return;
+            const img = document.createElement('img');
+            img.className = div.className.replace(/(^|\s)hero-fallback(?=\s|$)/g, '').trim();
+            img.alt = div.dataset.heroLabel || '';
+            img.dataset.heroId = hero;
+            img.dataset.fallback = div.textContent;
+            img.dataset.defaultSrc = defaultHeroImageURL(hero);
+            img.addEventListener('error', () => imgFallback(img));
+            img.src = next;
+            div.replaceWith(img);
+        });
     }
     /** 向服务器取当前档案的皮肤表；setSkinMap 供皮肤页在改动后直接写入，不必再请求。 */
     function setSkinMap(map, profile) {
@@ -314,6 +328,10 @@
         const div = document.createElement('div');
         div.className = 'hero-fallback ' + (img.className || '');
         div.textContent = img.dataset.fallback || '?';
+        if (img.dataset.heroId) {
+            div.dataset.heroPlaceholder = img.dataset.heroId;
+            div.dataset.heroLabel = img.alt;
+        }
         img.replaceWith(div);
     }
 
