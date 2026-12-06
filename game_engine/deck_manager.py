@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Dict, List
 
 from .card_table import CARD_TABLE
+from .runtime_paths import writable_root
 
 
 DECKS = {
@@ -47,7 +48,7 @@ class DeckManager:
 
     def __init__(self, project_root):
         self.project_root = Path(project_root).resolve()
-        self.settings_path = self.project_root / "data" / "deck_settings.json"
+        self.settings_path = writable_root(self.project_root) / "data" / "deck_settings.json"
         self.active_deck_id = self._load_active_deck_id()
 
     @staticmethod

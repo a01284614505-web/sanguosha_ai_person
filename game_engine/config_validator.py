@@ -2,12 +2,12 @@
 '''开局配置规范化：所有游戏域校验均由引擎拥有。'''
 import copy
 import os
-from pathlib import Path
 from .chat_director import DEFAULT_CHAT_LEVEL, normalize_level
 from .deck_manager import DECKS, DeckManager
 from .hero_draft import supports_hero_draft
 from .hero_registry import HeroRegistry
 from .mode_registry import get_mode
+from .runtime_paths import asset_root, embedded
 DEFAULT_API_KEY = os.getenv("SANGUOSHA_DEFAULT_API_KEY", "")
 def normalize_ai(raw_ai, use_default=True):
     ai = copy.deepcopy(raw_ai or {})
@@ -17,7 +17,7 @@ def normalize_ai(raw_ai, use_default=True):
     ai["api_url"] = ai.get("api_url") or ai.get("apiUrl") or ""
     supplied_key = ai.get("api_key") or ai.get("apiKey")
     ai["api_key"] = supplied_key if supplied_key is not None else (
-        DEFAULT_API_KEY if use_default else ""
+        DEFAULT_API_KEY if use_default and not embedded() else ""
     )
     try:
         ai["temperature"] = float(ai.get("temperature", 0.8))
@@ -58,7 +58,7 @@ def normalize_config(raw_config, project_root=None, hero_registry=None):
     ais = cfg.get("ais") or []
     if len(ais) != mode.ai_count:
         raise ValueError(f"{mode.mode_id}需要{mode.ai_count}个AI，当前收到{len(ais)}个")
-    root = Path(project_root or Path(__file__).resolve().parents[1]).resolve()
+    root = asset_root(project_root)
     heroes = hero_registry or HeroRegistry(root)
     # 选将方式：standard = 正式选将（先分身份、主公先选并公开、其余人各 5 选 1）；
     # free = 自由选将（大厅勾选，沿用选将页，AI 按座位取默认武将）。

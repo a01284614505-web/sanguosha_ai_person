@@ -9,7 +9,7 @@ import random
 import re
 import time
 import uuid
-from pathlib import Path
+from .runtime_paths import asset_root
 from typing import Any, Callable, Dict, List, Set, Tuple
 
 from .state_manager import Card, GameState, Player, PlayerStatus, Phase, card_to_dict
@@ -85,14 +85,14 @@ class MainEngine:
         }
     @staticmethod
     def deck_list(project_root=None):
-        manager = DeckManager(project_root or Path(__file__).resolve().parents[1])
+        manager = DeckManager(asset_root(project_root))
         return {
             "active_deck": manager.get_active_deck_id(),
             "decks": manager.get_deck_list(),
         }
     @staticmethod
     def switch_deck(deck_id, project_root=None):
-        manager = DeckManager(project_root or Path(__file__).resolve().parents[1])
+        manager = DeckManager(asset_root(project_root))
         normalized = manager.normalize_deck_id(deck_id)
         switched = manager.switch_deck(normalized)
         return {

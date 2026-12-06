@@ -7,8 +7,8 @@ import re
 import tempfile
 import threading
 from datetime import datetime, timezone
-from pathlib import Path
 
+from .runtime_paths import asset_root, writable_root
 from .skill_dsl import compile_skill
 from .skills_generated import get_all_skills
 
@@ -90,8 +90,8 @@ def _atomic_write(path, payload):
 
 class HeroPackageStore:
     def __init__(self, project_root=None):
-        self.project_root = Path(project_root or Path(__file__).resolve().parents[1]).resolve()
-        self.path = self.project_root / "data" / "hero_packages.json"
+        self.project_root = asset_root(project_root)
+        self.path = writable_root(self.project_root) / "data" / "hero_packages.json"
         self.base_heroes_path = self.project_root / "data" / "heroes.json"
         self.lock = _lock_for(self.path)
 

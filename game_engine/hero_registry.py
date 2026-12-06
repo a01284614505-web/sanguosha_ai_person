@@ -2,15 +2,13 @@
 '''武将注册表：权威加载、校验和开局武将分配。'''
 import json
 from copy import deepcopy
-from pathlib import Path
 from .hero_package_store import HeroPackageStore
+from .runtime_paths import asset_root, writable_root
 
 class HeroRegistry:
     '''从 data/heroes.json 提供武将运行数据。'''
     def __init__(self, project_root=None):
-        self.project_root = Path(
-            project_root or Path(__file__).resolve().parents[1]
-        ).resolve()
+        self.project_root = asset_root(project_root)
         self.heroes = self._load()
     def _load(self):
         path = self.project_root / "data" / "heroes.json"
@@ -21,7 +19,7 @@ class HeroRegistry:
         heroes = data if isinstance(data, list) else data.get("heroes", [])
         if not isinstance(heroes, list) or not heroes:
             raise ValueError(f"武将数据为空或格式错误: {path}")
-        packages_path = self.project_root / "data" / "hero_packages.json"
+        packages_path = writable_root(self.project_root) / "data" / "hero_packages.json"
         if packages_path.exists():
             try:
                 heroes.extend(deepcopy(HeroPackageStore(self.project_root).enabled_heroes()))

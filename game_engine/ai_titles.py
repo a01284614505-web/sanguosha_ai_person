@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from .runtime_paths import asset_root, embedded
 
 TITLE_PATH = Path(__file__).resolve().parents[1] / "data" / "ai_titles.json"
 TIER_RANK = {"普通": 1, "高级": 2, "稀有": 3}
@@ -13,7 +14,7 @@ NO_TITLE = "__none__"
 
 def title_catalog():
     try:
-        rows = json.loads(TITLE_PATH.read_text(encoding="utf-8"))
+        rows = json.loads((asset_root() / "data/ai_titles.json" if embedded() else TITLE_PATH).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     return [row for row in rows if isinstance(row, dict) and row.get("id") and row.get("name")]
