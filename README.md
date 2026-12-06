@@ -8,13 +8,13 @@
 
 | 版本 | 下载 | 怎么打开 |
 | --- | --- | --- |
-| Windows x64 | [下载 ZIP](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0-preview.1/SanguoshaTavern-win-x64.zip) | 完整解压，双击 `SanguoshaTavern.exe`；保留同目录文件 |
-| Android 10+（ARM64） | [下载 APK](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0-preview.1/SanguoshaTavern-android10-arm64-test.apk) | 下载安装；不支持 32 位设备 |
+| Windows x64 | [下载 ZIP](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0/SanguoshaTavern-win-x64.zip) | 完整解压，双击 `SanguoshaTavern.exe`；保留同目录文件 |
+| Android 10+（ARM64） | [下载 APK](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0/SanguoshaTavern-android10-arm64.apk) | 下载安装；不支持 32 位设备 |
 | 从源码运行 | [启动命令](#从源码运行) | 用 Python 启动，再开浏览器 |
 
-当前常用下载仍是预览版 1；下方的界面和皮肤工具是主分支上的更新。两个安装包都内置引擎，不用另装 Python。Windows 使用默认浏览器，关掉控制台就会停服；Android 使用内置 WebView。要验证下载或查看测试签名的说明，见 [v0.1.0-preview.1 发布页](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0-preview.1)。
+两个包都内置引擎，不用另装 Python。Windows 解压后打开默认浏览器，关掉控制台会停止游戏服务；Android 正式版可与旧预览版同时安装，旧存档仍留在预览版。查看 [v0.1.0 发布说明](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0)、[下载校验和](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0/SHA256SUMS.txt) 或 [旧预览版](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0-preview.1)。
 
-![三国杀酒馆单机预览版 · Windows / Android](docs/releases/preview-cover.png)
+![三国杀酒馆单机正式版 · Windows / Android](docs/releases/release-cover.png)
 
 ## 游戏截图
 
@@ -63,6 +63,7 @@ Python 游戏引擎 (game_engine/)
 
 ## 最近更新
 
+- **2026-12 · v0.1.0 正式版**：新版大厅、战报、设置和皮肤工具随 Windows 和安卓包一起提供；两端换上专属应用图标。[发布说明](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0)
 - **2026-12 · 网页界面修复**：收紧大厅、统一顶栏，战报侧栏可收起；整理了设置页，旧功能都还在。
 - **2026-12 · 首个预览版**：加入 Windows x64 与 Android 10+ 安装包；离线规则 AI 开始一起衡量「用哪张杀、打谁」，并在一血主公需要救援时比较出牌、青囊和留牌。[规则 AI 验收与复跑](RULE_AI.md)
 - **2026-11 · 战术验算**：加入席位可见牌迹、手牌概率和华佗／吕布／郭嘉残局回放。另有默认关闭的单步结算实验，不是整局胜率预测。[战术验算与残局](TACTICAL_EVIDENCE.md)
