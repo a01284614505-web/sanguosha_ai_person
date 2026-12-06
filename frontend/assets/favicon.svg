@@ -1,0 +1,4 @@
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="酒馆">
+  <rect x="6" y="6" width="52" height="52" rx="8" fill="#733328" stroke="#d9ba77" stroke-width="3"/>
+  <path d="M19 23h26l-5 17H24zM26 47h12M44 26h5a5 5 0 0 1-5 9" stroke="#f6dfac" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

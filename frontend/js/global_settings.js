@@ -50,29 +50,29 @@
         style.textContent = `
             #globalSettingsLauncher{position:fixed;top:10px;right:10px;z-index:3000;width:38px;height:38px;border-radius:50%;border:1px solid #c9a35a;background:radial-gradient(circle at 50% 35%,#3b2a1c,#1c140e);color:#f1d898;font-size:18px;display:grid;place-items:center;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.5)}
             /* 批次 3：小窗设置换成对局页/大厅同一套外观——宋体系衬线字、暖色毛玻璃面板、分组卡片；手机上从底部升起 */
-            #globalSettingsOverlay{display:none;position:fixed;inset:0;z-index:8000;background:rgba(5,3,2,.6);padding:12px;align-items:center;justify-content:center;color:#f1e6cf;font-family:"Noto Serif SC","Songti SC","STSong","SimSun",serif}
+            #globalSettingsOverlay{display:none;position:fixed;inset:0;z-index:8000;background:rgba(5,3,2,.6);padding:12px;align-items:center;justify-content:center;color:var(--text);font-family:var(--font-ui)}
             #globalSettingsOverlay.show{display:flex}
-            .gs-card{width:min(94vw,600px);max-height:92dvh;overflow:auto;overscroll-behavior:contain;background:rgba(30,22,14,.94);border-radius:16px;padding:16px 18px 18px;box-shadow:inset 0 0 0 1px rgba(255,236,196,.2),0 18px 55px rgba(0,0,0,.7)}
-            @supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){#globalSettingsOverlay{-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}.gs-card{background:rgba(30,22,14,.8)}}
+            .gs-card{width:min(94vw,600px);max-height:92dvh;overflow:auto;overscroll-behavior:contain;background:var(--surface-bottom);border:1px solid var(--frame-line);border-radius:16px;padding:16px 18px 18px;box-shadow:0 18px 55px rgba(0,0,0,.45)}
+            @supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){#globalSettingsOverlay{-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}}
             .gs-head{position:sticky;top:-16px;z-index:1;display:flex;justify-content:space-between;align-items:center;margin:-16px -18px 8px;padding:14px 18px 10px;background:inherit;border-radius:16px 16px 0 0}
-            .gs-head h3{margin:0;font-weight:700;font-size:19px;letter-spacing:2px;color:#fbe7b0}
-            .gs-head button{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;border:0;background:rgba(0,0,0,.35);box-shadow:inset 0 0 0 1px rgba(255,240,210,.22);color:#f1e6cf;cursor:pointer}
-            .gs-section{margin:10px 0 0;padding:6px 12px 8px;border-radius:12px;background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 1px rgba(255,240,210,.08)}
+            .gs-head h3{margin:0;font-weight:700;font-size:19px;letter-spacing:.03em;color:var(--heading)}
+            .gs-head button{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;border:0;background:var(--inset);box-shadow:inset 0 0 0 1px var(--field-line);color:var(--text);cursor:pointer}
+            .gs-section{margin:10px 0 0;padding:6px 12px 8px;border-radius:12px;background:var(--inset);box-shadow:inset 0 0 0 1px var(--rule)}
             .gs-section[hidden]{display:none}
-            .gs-section h4{margin:6px 0 4px;font-size:13px;letter-spacing:2px;color:#e3c27a;font-weight:700}
-            .gs-row{display:grid;grid-template-columns:118px 1fr;gap:10px;align-items:center;margin:0;padding:9px 0;font-size:14px;border-top:1px solid rgba(255,240,210,.06)}
+            .gs-section h4{margin:6px 0 4px;font-size:13px;letter-spacing:.06em;color:var(--heading);font-weight:700}
+            .gs-row{display:grid;grid-template-columns:118px 1fr;gap:10px;align-items:center;margin:0;padding:9px 0;font-size:14px;border-top:1px solid var(--rule)}
             .gs-section h4+.gs-row{border-top:0}
             .gs-row[hidden]{display:none}
-            .gs-row>span:first-child{color:#d9c49a}
-            .gs-row small{color:#a89577}
-            .gs-row input:not([type=checkbox]):not([type=range]),.gs-row select{min-width:0;width:100%;min-height:36px;background:rgba(0,0,0,.4);border:0;box-shadow:inset 0 0 0 1px rgba(255,240,210,.18);color:#f1e6cf;border-radius:8px;padding:6px 10px;font:inherit;font-size:14px}
+            .gs-row>span:first-child{color:var(--text)}
+            .gs-row small{color:var(--text-dim)}
+            .gs-row input:not([type=checkbox]):not([type=range]),.gs-row select{min-width:0;width:100%;min-height:36px;background:var(--field-bg);border:0;box-shadow:inset 0 0 0 1px var(--field-line);color:var(--text);border-radius:8px;padding:6px 10px;font:inherit;font-size:14px}
             .gs-row input[type=checkbox]{width:18px;height:18px;accent-color:#57a85c;vertical-align:-4px;margin-right:8px}
             .gs-row input[type=range]{width:100%;accent-color:#e3c27a}
-            .gs-row :focus-visible,.gs-actions button:focus-visible,.gs-head button:focus-visible{outline:2px solid #fbe7b0;outline-offset:2px}
-            .gs-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px;margin:6px 0 4px}.gs-stat{background:rgba(0,0,0,.3);border-radius:8px;padding:7px;color:#a89577}.gs-stat b{display:block;color:#f1e4c3;font-size:15px}
+            .gs-row :focus-visible,.gs-actions button:focus-visible,.gs-head button:focus-visible{outline:2px solid var(--heading);outline-offset:2px}
+            .gs-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:12px;margin:6px 0 4px}.gs-stat{background:var(--field-bg);border-radius:8px;padding:7px;color:var(--text-dim)}.gs-stat b{display:block;color:var(--text);font-size:15px}
             .gs-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:14px}
             .gs-actions button{min-height:38px;border:0;border-radius:9px;padding:6px 18px;cursor:pointer;font:inherit;font-size:15px;font-weight:700;letter-spacing:.1em;color:#2a1a06;background:linear-gradient(180deg,#f6dc95,#c9952e);box-shadow:inset 0 0 0 1px #fff2bf}
-            .gs-actions .secondary{color:#f1e6cf;background:rgba(0,0,0,.4);box-shadow:inset 0 0 0 1px rgba(255,240,210,.22)}
+            .gs-actions .secondary{color:var(--text);background:var(--field-bg);box-shadow:inset 0 0 0 1px var(--field-line)}
             @media(max-width:520px){
                 #globalSettingsOverlay{padding:0;align-items:flex-end}
                 .gs-card{width:100%;max-height:86dvh;border-radius:18px 18px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
@@ -160,6 +160,7 @@
         overlay.addEventListener('click', e => { if (e.target === overlay) window.closeGlobalSettings(); });
         document.addEventListener('keydown', e => { if (e.key === 'Escape') window.closeGlobalSettings(); });
         document.getElementById('gsSave').onclick = saveFromForm;
+        document.getElementById('gsOpenManager').hidden = !!document.querySelector('.settings-page');
         document.getElementById('gsOpenManager').onclick = () => { location.href = 'settings.html'; };
         document.getElementById('gsOpenLogs').onclick = () => {
             // 对局中离开页面会打断观看（对局本身在服务器上继续），先确认。

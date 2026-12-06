@@ -16,7 +16,7 @@ tasks.register('stageGamePython', Sync) {
     into('sg_assets') {
         from(repositoryRoot) {
             include 'frontend/**', 'data/*.json', 'worldbook/**', 'worldbook_generated/**', 'game_engine/strategy_examples/*.json'
-            exclude 'data/deck_settings.json', 'data/hero_packages.json', '**/.DS_Store', '**/__pycache__/**'
+            exclude 'frontend/assets/heroes/**', 'frontend/assets/cards/**', 'frontend/assets/audio/**', 'frontend/assets/favicon.png', 'data/deck_settings.json', 'data/hero_packages.json', '**/.DS_Store', '**/__pycache__/**'
         }
     }
 }
@@ -33,8 +33,8 @@ android {
         applicationId 'org.sanguosha.tavern'
         minSdk 29
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 2
+        versionName '0.1.0-preview.2'
         ndk { abiFilters architecture }
     }
     compileOptions {

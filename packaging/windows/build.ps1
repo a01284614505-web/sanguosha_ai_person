@@ -15,6 +15,12 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not stage bundled assets.' }
     tar -xf $archive -C $seed
     if ($LASTEXITCODE -ne 0) { throw 'Could not unpack bundled assets.' }
+    foreach ($legacy in @('heroes', 'cards', 'audio')) {
+        if (Test-Path -LiteralPath (Join-Path $seed "frontend/assets/$legacy")) {
+            throw "Legacy media must not be bundled: $legacy"
+        }
+    }
+
     $flags = @('--noconfirm', '--clean', '--onedir', '--console', '--noupx', '--name', 'SanguoshaTavern', '--paths', $repo,
         '--distpath', (Join-Path $OutputDir 'dist'), '--workpath', (Join-Path $OutputDir 'work'), '--specpath', (Join-Path $OutputDir 'spec'),
         '--collect-submodules', 'websockets', '--hidden-import', 'game_engine.skills_shu', '--hidden-import', 'game_engine.skills_wei',

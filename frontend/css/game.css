@@ -122,7 +122,7 @@
 .decision-trace-row { margin: 0 8px 5px; border-top: 1px solid rgba(201,163,90,.14); }
 .decision-trace-row > summary { padding: 6px 2px; cursor: pointer; font-size: 12px; }
 .decision-trace-full { white-space: pre-wrap; padding: 0 8px 9px; font-size: 11px; line-height: 1.5; color: var(--text-dim); }
-.chat-toggle { display: none !important; }
+.chat-toggle { display: inline-grid; }
 /* 未读小红点：用暗朱漆，不用亮红 */
 .unread { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--cinnabar-hi); box-shadow: 0 0 0 2px var(--ink-1); }
 
@@ -927,7 +927,7 @@
 }
 .sp-tabs [role="tab"][aria-selected="true"] { color: var(--gold-hi); border-bottom-color: var(--gold); }
 .sp-tabs [role="tab"] .unread { top: 8px; right: 30%; }
-.sp-close { display: none; width: 44px; border: 0; background: transparent; color: var(--text-dim); font-size: 18px; }
+.sp-close { display: block; width: 44px; border: 0; background: transparent; color: var(--text-dim); font-size: 18px; }
 .sp-pane { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; }
 /* 战报页：上面是可折叠的决策轨迹（只占自身高度，展开后最多 45%），下面的战报列表占满剩余空间。
    之前只有一行 1fr，折叠的轨迹框被拉满整页，战报被挤到底部一小条，看起来像“没有战报”。 */
@@ -1020,7 +1020,13 @@
 /* ======================================================================
    9. 响应式
    ====================================================================== */
-/* 窄屏：席间面板变抽屉，HUD 右上角出现“聊天”按钮 */
+/* 桌面收起侧栏时，让牌桌和手牌区使用全部宽度。 */
+@media (min-width: 1101px) {
+    .battle.side-collapsed { grid-template-columns: minmax(0, 1fr); grid-template-areas: "field" "my"; }
+    .battle.side-collapsed .side-panel { display: none; }
+    .battle.side-collapsed .log-toggle { display: inline-grid !important; place-items: center; }
+}
+/* 窄屏继续使用覆盖式抽屉。 */
 @media (max-width: 1100px) {
     .battle { --seat-w: 116px; --my-h: 216px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "field" "my"; }
     .chat-toggle { display: inline-grid !important; }
@@ -1028,10 +1034,11 @@
         position: fixed; top: 0; right: 0; bottom: 0;
         width: min(88vw, 360px);
         transform: translateX(100%);
-        transition: transform .25s var(--ease);
+        visibility: hidden;
+        transition: transform .25s var(--ease), visibility .25s;
         box-shadow: -10px 0 30px rgba(0, 0, 0, .6);
     }
-    .side-panel.open { transform: none; }
+    .side-panel.open { transform: none; visibility: visible; }
     .sp-close { display: block; }
 }
 

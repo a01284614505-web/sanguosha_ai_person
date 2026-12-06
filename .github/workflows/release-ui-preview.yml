@@ -1,0 +1,47 @@
+name: Build and publish UI preview
+on:
+  push:
+    branches: [codex/ui-preview-surface]
+    paths: ['.github/workflows/release-ui-preview.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    uses: ./.github/workflows/windows-package.yml
+  android:
+    uses: ./.github/workflows/android-package.yml
+  publish:
+    if: github.repository == 'a01284614505-web/sanguosha_ai_person'
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: SanguoshaTavern-win-x64
+          path: packages/win
+      - uses: actions/download-artifact@v4
+        with:
+          name: SanguoshaTavern-android10-arm64-test
+          path: packages/android
+      - name: Verify and publish both builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.1.0-preview.2
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Preview already exists; not overwriting it."
+            exit 1
+          fi
+          (cd packages/win && sha256sum -c SanguoshaTavern-win-x64.zip.sha256)
+          (cd packages/android && sha256sum -c SanguoshaTavern-android10-arm64-test.apk.sha256)
+          mkdir packages/out
+          cp packages/win/SanguoshaTavern-win-x64.zip packages/android/SanguoshaTavern-android10-arm64-test.apk packages/out/
+          (cd packages/out && sha256sum SanguoshaTavern-win-x64.zip SanguoshaTavern-android10-arm64-test.apk > SHA256SUMS.txt)
+          gh release create "$tag" packages/out/* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title '三国杀酒馆 v0.1.0-preview.2 · 界面修复' \
+            --notes-file docs/releases/v0.1.0-preview.2.md

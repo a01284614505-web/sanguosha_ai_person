@@ -5,78 +5,84 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#17110c">
     <title>三国杀酒馆 · 设置</title>
-    <link rel="icon" type="image/png" href="assets/favicon.png">
-    <link rel="stylesheet" href="css/sgs.css?v=20261025c">
-    <link rel="stylesheet" href="css/pages.css?v=20261024b3">
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="stylesheet" href="css/sgs.css?v=20261206ui1">
+    <link rel="stylesheet" href="css/pages.css?v=20261206ui1">
     <!-- 主题脚本放在 head：先于页面渲染应用暖纸/夜墨，避免闪烁 -->
     <script src="js/card_info.js?v=20261017e"></script>
-    <script src="js/sgs_common.js?v=20261025b"></script>
+    <script src="js/sgs_common.js?v=20261206ui2"></script>
 </head>
 <body>
 <div class="page">
-    <header class="topbar">
+    <header class="topbar site-topbar">
         <a class="logo" href="index.html" aria-label="返回大厅">
             <span class="logo-seal">杀</span>
             <span class="logo-text gold-text">三国杀酒馆</span>
         </a>
-        <nav aria-label="主导航">
+        <nav class="site-nav" aria-label="主导航">
             <a href="index.html">大厅</a>
-            <a href="history.html">历史</a><a href="logs.html">日志</a><a href="hero_manager.html">武将包</a>
+            <a href="handbook.html">图鉴</a>
+            <a href="skins.html">皮肤</a>
+            <a href="history.html">历史</a>
+            <a href="logs.html">日志</a>
             <a href="settings.html" aria-current="page">设置</a>
             <button class="icon-btn" type="button" data-theme-toggle aria-label="切换主题"></button>
-            <button class="icon-btn" type="button" id="openGlobalSettings" title="全局设置" aria-label="全局设置"><span class="ic" data-icon="gear"></span></button>
         </nav>
     </header>
 
-    <main class="settings-grid">
-        <section class="frame">
-            <h2 class="section-title">默认牌堆</h2>
-            <p class="muted" style="margin:0 0 10px;font-size:13px">切换的是服务器默认牌堆，下一次开局生效；进行中的对局不受影响。大厅里也可以为单局单独选择。</p>
-            <div class="deck-options" id="deckOptions"><p class="muted">正在读取牌堆列表…</p></div>
-            <div class="row" style="margin-top:12px"><button class="btn confirm" type="button" id="saveDeckBtn">保存牌堆设置</button></div>
-            <div class="status-line" id="deckStatus" role="status"></div>
-        </section>
-
-        <section class="frame">
-            <h2 class="section-title">运行时数据</h2>
-            <div class="stat-grid" id="stats"><div>正在读取…</div></div>
-            <p class="muted" style="margin:10px 0 0;font-size:12.5px">“源数据完整”不等于“游戏已接入”。运行时武将、技能映射和规则测试全部通过后才算可用。</p>
-        </section>
-
-        <section class="frame wide">
-            <h2 class="section-title">自定义世界书</h2>
-            <p class="muted" style="margin:0 0 12px;font-size:13px">常驻条目每回合都会注入给 AI；其余条目只在关键词命中当前武将、阶段或手牌时注入。条目随开局配置发给服务器。</p>
-            <div class="form-grid">
-                <label class="field"><span>条目标题</span><input id="wbTitle" maxlength="40"></label>
-                <label class="field"><span>关键词（逗号分隔）</span><input id="wbKeywords" placeholder="例如：赵云，龙胆"></label>
-                <label class="field full"><span>条目内容</span><textarea id="wbContent" rows="3"></textarea></label>
-                <label class="check"><input id="wbConstant" type="checkbox"> 常驻条目</label>
-                <div class="row" style="justify-content:flex-end"><button class="btn confirm" type="button" id="wbAddBtn">添加条目</button></div>
+    <main class="settings-page">
+        <section class="frame settings-intro" aria-labelledby="settingsTitle">
+            <div>
+                <h1 class="brush gold-text" id="settingsTitle">游戏设置</h1>
+                <p>改主题、声音、动画和 AI 的默认设置。牌堆与自定义世界书在这里管理。</p>
             </div>
-            <div class="stack" id="worldbookList" style="margin-top:14px"></div>
+            <button class="btn primary" type="button" id="openGlobalSettings">打开全局设置</button>
         </section>
+        <div class="settings-grid">
+            <section class="frame">
+                <h2 class="section-title">默认牌堆</h2>
+                <p class="muted" style="margin:0 0 10px;font-size:13px">下一局默认用这套牌。已经开始的牌局不变；大厅仍可单独选。</p>
+                <div class="deck-options" id="deckOptions"><p class="muted">正在读取牌堆列表…</p></div>
+                <div class="row" style="margin-top:12px"><button class="btn confirm" type="button" id="saveDeckBtn">保存牌堆设置</button></div>
+                <div class="status-line" id="deckStatus" role="status"></div>
+            </section>
 
-        <section class="frame">
-            <h2 class="section-title">武将 JSON 预检</h2>
-            <p class="muted" style="margin:0 0 10px;font-size:13px">这里只做格式预检并在本机保存候选数据。正式写入服务器的 data/heroes.json 需要经过后端转换、备份和自动测试。</p>
-            <label class="field"><span>选择武将 JSON 文件</span><input type="file" id="heroFile" accept=".json"></label>
-            <pre class="preview" id="heroValidation" style="margin-top:10px">还没有选择文件。</pre>
-        </section>
+            <section class="frame settings-worldbook">
+                <h2 class="section-title">自定义世界书</h2>
+                <p class="muted" style="margin:0 0 12px;font-size:13px">这些条目是给模型 AI 看的提示，不改游戏规则。常驻条目每回合都发，其余按关键词匹配。</p>
+                <div class="form-grid">
+                    <label class="field"><span>条目标题</span><input id="wbTitle" maxlength="40"></label>
+                    <label class="field"><span>关键词（逗号分隔）</span><input id="wbKeywords" placeholder="例如：赵云，龙胆"></label>
+                    <label class="field full"><span>条目内容</span><textarea id="wbContent" rows="3"></textarea></label>
+                    <label class="check"><input id="wbConstant" type="checkbox"> 常驻条目</label>
+                    <div class="row" style="justify-content:flex-end"><button class="btn confirm" type="button" id="wbAddBtn">添加条目</button></div>
+                </div>
+                <div class="stack" id="worldbookList" style="margin-top:14px"></div>
+            </section>
+        </div>
 
-        <section class="frame">
-            <h2 class="section-title">开发原则</h2>
-            <ol class="muted" style="margin:0;padding-left:20px;font-size:13px;line-height:1.9">
-                <li>data/heroes.json 是运行时武将的唯一来源；世界书只帮助 AI 理解，不决定规则。</li>
-                <li>技能只有通过事件映射、单元测试和完整对局测试后才标记为可用。</li>
-                <li>世界书按需注入，单次预算不超过 4K token，并记录命中条目与延迟。</li>
-                <li>导入新武将后，需验证选将、技能映射、AI 提示注入，并至少自动对局 10 局。</li>
-            </ol>
-        </section>
+        <details class="frame settings-advanced">
+            <summary>运行信息与导入工具</summary>
+            <p class="muted">正式导入或启用自定义武将，请去<a href="hero_manager.html">武将包</a>。</p>
+            <div class="settings-advanced-grid">
+                <section class="frame">
+                    <h2 class="section-title">运行时数据</h2>
+                    <div class="stat-grid" id="stats"><div>正在读取…</div></div>
+                    <p class="muted" style="margin:10px 0 0;font-size:12.5px">这份状态显示引擎实际加载了多少武将和技能。</p>
+                </section>
+                <section class="frame">
+                    <h2 class="section-title">武将 JSON 预检</h2>
+                    <p class="muted" style="margin:0 0 10px;font-size:13px">这里只检查文件格式。要在牌局里使用，请到武将包页面导入和启用。</p>
+                    <label class="field"><span>选择武将 JSON 文件</span><input type="file" id="heroFile" accept=".json"></label>
+                    <pre class="preview" id="heroValidation" style="margin-top:10px">还没有选择文件。</pre>
+                </section>
+            </div>
+        </details>
     </main>
 </div>
 
 <script src="js/protocol.js?v=20261017e"></script>
-<script src="js/global_settings.js?v=20261025a"></script>
+<script src="js/global_settings.js?v=20261206ui1"></script>
 <script src="js/settings_page.js?v=20261017e"></script>
 </body>
 </html>

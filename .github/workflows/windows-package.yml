@@ -1,5 +1,6 @@
 name: Windows x64 package
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [codex/desktop-android-packaging]

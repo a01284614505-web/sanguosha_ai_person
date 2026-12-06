@@ -1,18 +1,18 @@
 # 三国杀酒馆
 
-一个可以自己开桌的三国杀身份局。你选武将，和四个 AI 打一局：主公、忠臣、两个反贼和一个内奸，除主公外，开局不亮身份。**不用注册，不填模型 Key 也能玩。** 如果想让某个座位用语言模型，可以单独给那一席配置。
+想打三国杀，但凑不齐人？在这里选个武将，和四个 AI 开一局。主公亮身份，其余人是谁，要看他们怎么出牌、救过谁。**不用注册，也不用填 Key。** 想试语言模型的话，可以只换其中一个座位。
 
-这是非官方个人项目。目前做实的是单人五人局，还没有开放好友联机房间。
+这是非官方个人项目。现在能玩的就是单人五人身份局，暂时不能和好友同桌。
 
 ## 下载试玩
 
 | 版本 | 下载 | 怎么打开 |
 | --- | --- | --- |
-| Windows x64 | [下载 ZIP](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0-preview.1/SanguoshaTavern-win-x64.zip) | 完整解压，双击 `SanguoshaTavern.exe`；保留同目录文件 |
-| Android 10+（ARM64） | [下载 APK](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0-preview.1/SanguoshaTavern-android10-arm64-test.apk) | 下载安装；不支持 32 位设备 |
+| Windows x64 | [下载 ZIP](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0-preview.2/SanguoshaTavern-win-x64.zip) | 完整解压，双击 `SanguoshaTavern.exe`；保留同目录文件 |
+| Android 10+（ARM64） | [下载 APK](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0-preview.2/SanguoshaTavern-android10-arm64-test.apk) | 下载安装；不支持 32 位设备 |
 | 从源码运行 | [启动命令](#从源码运行) | 用 Python 启动，再开浏览器 |
 
-两个安装包都内置引擎，不用另装 Python。Windows 使用默认浏览器，关掉控制台就会停服；Android 使用内置 WebView。要验证下载或查看测试签名的说明，见 [v0.1.0-preview.1 发布页](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0-preview.1)。
+两个安装包都内置引擎，不用另装 Python。Windows 使用默认浏览器，关掉控制台就会停服；Android 使用内置 WebView。要验证下载或查看测试签名的说明，见 [v0.1.0-preview.2 发布页](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0-preview.2)。
 
 ## 游戏截图
 
@@ -25,7 +25,14 @@
 
 ![游戏大厅：称呼、牌堆、将池和身份卡设置](docs/screenshots/01-lobby.jpg)
 
-*开局前可以选牌堆、将池和身份卡。两张图均来自实际运行的网页，没有使用概念图。*
+*开局前可以选牌堆、将池和身份卡。两张都是实际游戏画面。*
+
+</details>
+
+<details>
+<summary>查看设置页截图</summary>
+
+![新版设置页：常用设置、默认牌堆、自定义世界书与折叠的工具区](docs/screenshots/03-settings.jpg)
 
 </details>
 
@@ -54,11 +61,12 @@ Python 游戏引擎 (game_engine/)
 
 ## 最近更新
 
+- **2026-12 · 界面修复**：收紧大厅、统一顶栏，战报侧栏可收起；整理了设置页，旧功能都还在。
 - **2026-12 · 首个预览版**：加入 Windows x64 与 Android 10+ 安装包；离线规则 AI 开始一起衡量「用哪张杀、打谁」，并在一血主公需要救援时比较出牌、青囊和留牌。[规则 AI 验收与复跑](RULE_AI.md)
 - **2026-11 · 战术验算**：加入席位可见牌迹、手牌概率和华佗／吕布／郭嘉残局回放。另有默认关闭的单步结算实验，不是整局胜率预测。[战术验算与残局](TACTICAL_EVIDENCE.md)
 - **2026-10 · 对局与界面**：重做牌桌和大厅，补上正式选将、行为账本、认知笔记、战报与皮肤页。[完整更新记录](CHANGELOG.md)
 
-其他模式虽有部分规则或原型，暂未作为成熟玩法开放；真实模型的整局强度和 Android 不同设备上的渲染表现仍待进一步验证。
+其他模式还没开放。真实模型能打多强、安卓版在不同设备上跑得怎样，目前都没有定论。
 
 ## 从源码运行
 
@@ -80,6 +88,9 @@ python scripts/verify_project.py
 
 更多资料：[常用命令](COMMANDS.md) · [详细架构](ARCHITECTURE.md) · [技能 DSL](SKILL_DSL.md) · [安装包构建](packaging/README.md) · [开发路线图](ROADMAP.md)
 
-## 关于素材
+## 皮肤来源和授权
 
-本项目用于个人学习和娱乐，与官方游戏无关。三国杀相关角色、卡牌、牌图和音频的权利归其各自权利人；本项目不另行授予第三方素材许可。
+- **链接目录，不是打包素材。** 皮肤页的远程候选来自[无名杀固定的历史提交](https://github.com/libccy/noname/tree/c9f9424eff49d7f5deacbe5e3dad76c0c0fb6a03/image/skin)。本仓库目录保存来源链接和文件校验值，不随安装包分发这些候选图片。预览、选择或主动点「一键下载全部皮肤」时，游戏才通过指定来源下载并缓存在当前游戏服务器；本地单机版就缓存在这台设备上。联网受限时可能下载失败，已选皮肤不会被批量下载替换。
+- **自己导入。** 在武将的皮肤面板可上传本地 PNG、JPEG、WebP，也能粘贴公开的 GitHub 原图链接。链接导入会下载图片，只作为该档案的皮肤使用；请只导入你有权使用的图片。其他网站可先保存获准使用的图片，再从本地导入。
+- **授权边界。** 上游根目录有 [GPL-3.0 文件](https://github.com/libccy/noname/blob/c9f9424eff49d7f5deacbe5e3dad76c0c0fb6a03/LICENSE)，但本项目未核实它覆盖候选图中的每一张插画。链接和缓存不等于取得授权，也不意味着图片可以商用或再分发。角色和素材的相关权利归其各自权利人；本项目与官方无关。
+- **新版安装包。** 从 preview.2 起，不再捆绑旧版里授权尚未逐项核实的默认立绘、牌图或音频；缺图时用文字牌面和姓名占位。旧版安装包与历史源码没有替换。

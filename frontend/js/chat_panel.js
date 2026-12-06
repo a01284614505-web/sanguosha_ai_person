@@ -34,12 +34,22 @@
             this.chatList = document.getElementById('chatList');
             this.logList = document.getElementById('log');
             this.toggleBtn = document.getElementById('chatToggle');
+            this.battle = document.getElementById('battle');
+            this.drawerQuery = window.matchMedia('(max-width: 1100px)');
+            const updateViewport = () => this.syncPanelVisibility();
+            if (this.drawerQuery.addEventListener) this.drawerQuery.addEventListener('change', updateViewport);
+            else this.drawerQuery.addListener(updateViewport);
 
             document.getElementById('tabChat').addEventListener('click', () => this.showTab('chat'));
             document.getElementById('tabLog').addEventListener('click', () => this.showTab('log'));
             document.getElementById('sideClose').addEventListener('click', () => this.close());
             this.toggleBtn.addEventListener('click', () => this.isOpen() ? this.close() : this.open());
-            document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.isOpen()) this.close(); });
+            this.panel.addEventListener('keydown', e => {
+                if (e.key !== 'Escape' || !this.isOpen()) return;
+                e.preventDefault();
+                e.stopPropagation();
+                this.close();
+            });
 
             const quick = document.getElementById('quickPhrases');
             quick.innerHTML = QUICK_PHRASES.map(p => '<button type="button">' + esc(p) + '</button>').join('');
@@ -56,7 +66,9 @@
 
             this.chatList.innerHTML = '<div class="chat-empty">' + (this.opts.enabled
                 ? '席间还很安静。<br>AI 们会在对局中插话，你也可以先开口。'
-                : '你在大厅关闭了席间聊天，AI 不会主动说话。<br>你仍然可以发言。') + '</div>';
+                : 'AI 聊天已关闭。你仍可发送消息。') + '</div>';
+            this.showTab(this.opts.enabled ? 'chat' : 'log');
+            this.syncPanelVisibility();
         },
 
         // 发送一条聊天（截断到 200 字，与服务器上限一致）。没连上时提示并返回 false。
@@ -68,23 +80,33 @@
             return ok;
         },
 
-        // 抽屉是否展开（只在窄屏有意义）。
-        isOpen() { return this.panel.classList.contains('open'); },
-        isDrawer() { return getComputedStyle(this.toggleBtn).display !== 'none'; },
-        // 展开抽屉，可顺便切换到指定标签。
+        isDrawer() { return this.drawerQuery.matches; },
+        isOpen() {
+            return this.isDrawer() ? this.panel.classList.contains('open')
+                : !this.battle.classList.contains('side-collapsed');
+        },
+        syncPanelVisibility() {
+            const open = this.isOpen();
+            if (!open && this.panel.contains(document.activeElement)) this.toggleBtn.focus();
+            this.panel.inert = !open;
+            this.panel.setAttribute('aria-hidden', String(!open));
+            this.toggleBtn.setAttribute('aria-expanded', String(open));
+            this.toggleBtn.setAttribute('aria-label', (open ? '收起' : '显示') + '席间与战报');
+            if (open) this.markRead(this.activeTab);
+        },
         open(tab) {
+            if (this.isDrawer()) this.panel.classList.add('open');
+            else this.battle.classList.remove('side-collapsed');
             if (tab) this.showTab(tab);
-            this.panel.classList.add('open');
-            this.toggleBtn.setAttribute('aria-expanded', 'true');
-            this.markRead(this.activeTab);
+            this.syncPanelVisibility();
         },
         close() {
-            this.panel.classList.remove('open');
-            this.toggleBtn.setAttribute('aria-expanded', 'false');
+            if (this.isDrawer()) this.panel.classList.remove('open');
+            else this.battle.classList.add('side-collapsed');
+            this.syncPanelVisibility();
         },
-        // 某个标签此刻是否真的被看见（宽屏常驻；窄屏需抽屉展开）。看不见时才标未读。
         visible(tab) {
-            return this.activeTab === tab && (!this.isDrawer() || this.isOpen());
+            return this.activeTab === tab && this.isOpen();
         },
 
         // 切换“席间 / 战报”标签。

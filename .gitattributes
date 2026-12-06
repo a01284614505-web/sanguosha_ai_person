@@ -1,0 +1,6 @@
+# Legacy visual/audio material remains in history for provenance review,
+# but must not be copied into release or git source archives.
+frontend/assets/heroes export-ignore
+frontend/assets/cards export-ignore
+frontend/assets/audio export-ignore
+frontend/assets/favicon.png export-ignore
