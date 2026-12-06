@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from .card_system import armor_blocks_slash, option_label
+from .runtime_paths import asset_root, writable_root
 from .card_table import CARD_TABLE, card_label
 from .card_text import CARD_TEXT, NATURE_CARD_TEXT
 from . import hero_draft
@@ -69,7 +70,7 @@ class WorldbookManager:
         self._load_all_data()
 
     def _load_all_data(self):
-        base_path = os.path.join(os.path.dirname(__file__), "..", self.worldbook_dir)
+        base_path = os.fspath(asset_root() / self.worldbook_dir)
 
         self.cache["heroes"] = HeroRegistry().all_heroes()
 
@@ -263,7 +264,7 @@ class AIDecision:
         variable_limit = config.get("session_variable_max_chars")
         self.session_variable_max_chars = int(variable_limit) if variable_limit is not None else None
         self.cache_stats_path = os.path.join(
-            os.path.dirname(__file__), "..", "logs", "runtime", "ai_cache_stats.jsonl"
+            writable_root(), "logs", "runtime", "ai_cache_stats.jsonl"
         )
 
     # ---------- 会话窗口 ----------

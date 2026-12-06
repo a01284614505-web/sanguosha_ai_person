@@ -31,6 +31,7 @@ from game_engine.card_knowledge import sees_move_face
 from game_engine.protocol import INBOUND, OUTBOUND, ENGINE_EVENT, ENGINE_EVENT_MAP, ENGINE_EVENTS
 from game_engine.recovery import RecoveryStore, dump_engine, restore_engine
 from game_engine.skill_parity_certification import REPORT_PATH, report_is_current
+from game_engine import runtime_paths
 from game_engine.skin_store import MAX_UPLOAD_BYTES as MAX_SKIN_UPLOAD_BYTES, SkinError, SkinStore
 BASE_DIR = Path(__file__).resolve().parent
 HTTP_PORT = 8_888
@@ -49,6 +50,21 @@ SKIN_WRITE_HEADER = "X-SGS-Skin"
 ACTIVE_SERVER = None
 # 对局列表里给人看的模式名；未登记的模式直接用模式 ID（5人身份局、8人身份局、斗地主本身就是中文）。
 MODE_DISPLAY_NAME = {"2v2": "2v2 团战"}
+
+
+def configure_embedded_runtime(asset_root, data_root):
+    """Use the app's local assets and private writable directory."""
+    global BASE_DIR, HISTORY_PATH, GAME_LOG_DIR, RECOVERY_DIR, SKIN_DIR, SKIN_CATALOG_PATH, SKIN_STORE
+    if ACTIVE_SERVER is not None:
+        raise RuntimeError("运行中不能更改资源目录")
+    runtime_paths.configure(asset_root, data_root)
+    BASE_DIR, data = runtime_paths.asset_root(), runtime_paths.writable_root()
+    HISTORY_PATH = data / "logs/runtime/game_history.json"
+    GAME_LOG_DIR = data / "logs/runtime/game_logs"
+    RECOVERY_DIR = data / "logs/runtime/recovery"
+    SKIN_DIR = data / "data/skins"
+    SKIN_CATALOG_PATH = BASE_DIR / "frontend/data/noname_skin_candidates.json"
+    SKIN_STORE = None
 
 
 def configure_logging():
@@ -932,6 +948,22 @@ class CustomHandler(SimpleHTTPRequestHandler):
     ALLOWED_STATIC_SUFFIXES = {".html", ".css", ".js", ".json", ".png", ".jpg", ".mp3"}
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(BASE_DIR / "frontend"), **kwargs)
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        origin = getattr(self.server, "embedded_origin", None)
+        if origin is None:
+            return True
+        authority = urlsplit(origin).netloc
+        origin_headers = self.headers.get_all("Origin") or []
+        if (self.headers.get_all("Host") != [authority]
+                or self.headers.get("Sec-Fetch-Site") == "cross-site"
+                or (origin_headers and origin_headers != [origin])
+                or (self.command == "POST" and origin_headers != [origin])):
+            self.send_error(403, "Local application origin required")
+            return False
+        return True
+
     def end_headers(self):
         if urlsplit(self.path).path.endswith(".html"):
             self.send_header("Cache-Control", "no-store")
@@ -941,7 +973,8 @@ class CustomHandler(SimpleHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        if getattr(self.server, "embedded_origin", None) is None:
+            self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
     def _read_json_body(self, *, max_bytes=None, require_object=False):
@@ -1035,8 +1068,9 @@ class CustomHandler(SimpleHTTPRequestHandler):
             return
         if request_path == "/api/heroes/certification":
             try:
-                report = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
-                current = report_is_current(report)
+                path = BASE_DIR / "data/skill_parity_certification.json" if runtime_paths.embedded() else REPORT_PATH
+                report = json.loads(path.read_text(encoding="utf-8"))
+                current = report_is_current(report, BASE_DIR)
                 self._send_json(200, {"success": True, "current": current,
                                       "report": report})
             except (OSError, ValueError, KeyError, json.JSONDecodeError):
@@ -1419,25 +1453,53 @@ class CustomHandler(SimpleHTTPRequestHandler):
         except Exception as exc:
             logging.getLogger(__name__).warning("AI武将转换失败: %s", type(exc).__name__)
             self._send_json(502, {"success": False, "message": "AI转换失败，请检查配置或手动编辑JSON"})
-def start_http():
-    # 多线程：拉取模型列表要等外部 API，不能卡住静态页面与其他请求。
-    httpd = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), CustomHandler)
-    httpd.daemon_threads = True
-    httpd.serve_forever()
-async def main():
+async def main(*, host=None, http_port=HTTP_PORT, ws_port=WS_PORT, ready=None, stop=None):
+    """Start and stop HTTP + WS together; the local app never binds a public interface."""
     from websockets.asyncio.server import serve
     global ACTIVE_SERVER
+    if ACTIVE_SERVER is not None:
+        raise RuntimeError("服务已经启动")
+    embedded = runtime_paths.embedded()
+    host = host or ("127.0.0.1" if embedded else "0.0.0.0")
+    if embedded and host != "127.0.0.1":
+        raise ValueError("安装版仅允许本机访问")
+    if embedded and not (1024 <= http_port < 65535 and ws_port == http_port + 1):
+        raise ValueError("安装版要求两个相邻的本机端口")
+    origin = f"http://{host}:{http_port}" if embedded else None
     server = GameServer()
-    ACTIVE_SERVER = server
     info = MainEngine.server_info()
-    print(f"\n{'=' * 50}\n  🎮 三国杀AI酒馆 P0")
-    print(f"  HTTP: http://localhost:{HTTP_PORT}\n  WS:   ws://localhost:{WS_PORT}")
-    print(f"  武将数据: {info['hero_count']}将\n{'=' * 50}\n")
-    async with serve(server.handle, "0.0.0.0", WS_PORT, max_size=2**20):
-        await asyncio.Future()
+    httpd = ThreadingHTTPServer((host, http_port), CustomHandler)
+    httpd.daemon_threads = True
+    httpd.embedded_origin = origin
+    thread = None
+    ACTIVE_SERVER = server
+    try:
+        # Do not start HTTP or report readiness until both sockets have bound.
+        async with serve(server.handle, host, ws_port, max_size=2**20,
+                         origins=[origin] if embedded else None):
+            thread = Thread(target=httpd.serve_forever, kwargs={"poll_interval": .1}, daemon=True)
+            thread.start()
+            print(f"\n{'=' * 50}\n  🎮 三国杀AI酒馆 P0")
+            print(f"  HTTP: http://{host}:{http_port}\n  WS:   ws://{host}:{ws_port}")
+            print(f"  武将数据: {info['hero_count']}将\n{'=' * 50}\n")
+            if ready is not None:
+                ready()
+            if stop is not None:
+                await stop.wait()
+            else:
+                await asyncio.Future()
+    finally:
+        try:
+            if thread is not None:
+                httpd.shutdown()
+                thread.join()
+        finally:
+            httpd.server_close()
+            ACTIVE_SERVER = None
+
+
 if __name__ == "__main__":
     configure_logging()
-    Thread(target=start_http, daemon=True).start()
     try:
         asyncio.run(main())
     except KeyboardInterrupt:

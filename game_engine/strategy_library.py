@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 
 from .seats import seat_of
+from .runtime_paths import asset_root, embedded
 
 ROOT = Path(__file__).with_name("strategy_examples")
 logger = logging.getLogger(__name__)
@@ -14,7 +15,7 @@ def load_examples(role):
     if role not in ROLES | {"common"}:
         return []
     try:
-        raw = json.loads((ROOT / f"{role}.json").read_text(encoding="utf-8"))
+        raw = json.loads(((asset_root() / "game_engine/strategy_examples" if embedded() else ROOT) / f"{role}.json").read_text(encoding="utf-8"))
         return [row for row in raw["examples"] if isinstance(row, dict)
                 and isinstance(row.get("when"), list) and all(isinstance(k, str) for k in row["when"])
                 and all(isinstance(row.get(k), str) for k in ("id", "condition", "option", "say"))]

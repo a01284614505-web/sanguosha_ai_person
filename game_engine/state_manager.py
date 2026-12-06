@@ -6,7 +6,7 @@
 from dataclasses import asdict, dataclass, field
 from typing import List, Optional, Dict, Any
 from enum import Enum
-from pathlib import Path
+from .runtime_paths import asset_root
 import random
 import json
 import logging
@@ -232,7 +232,7 @@ class GameState:
     
     def _init_deck(self):
         """从权威 JSON 加载牌堆；缺失或损坏时立即终止开局。"""
-        project_root = Path(__file__).resolve().parents[1]
+        project_root = asset_root()
         deck_manager = DeckManager(project_root)
         requested_deck_id = self.game_config.get("deck_id")
         self.deck_id = deck_manager.normalize_deck_id(
@@ -561,7 +561,7 @@ def card_to_dict(card: "Card", include_id: bool = True, name: Optional[str] = No
     from .card_table import CARD_TABLE
     spec = CARD_TABLE.get(d["name"])
     if spec and spec.image and (
-        Path(__file__).resolve().parents[1] / "frontend" / "assets" / "cards" / f"{spec.image}.png"
+        asset_root() / "frontend" / "assets" / "cards" / f"{spec.image}.png"
     ).is_file():
         d["image"] = spec.image
     # 属性（火/雷）是牌的公开字段；技能虚拟牌改了牌名（如红牌当杀）时视为普通牌，不继承原属性。

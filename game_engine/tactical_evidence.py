@@ -6,7 +6,7 @@
 from dataclasses import dataclass
 from functools import lru_cache
 from math import comb
-from pathlib import Path
+from .runtime_paths import asset_root
 
 from . import card_knowledge
 from .deck_manager import DeckManager
@@ -26,7 +26,7 @@ QUERY_HINT = (
 
 @lru_cache(maxsize=3)
 def catalogue(deck_id):
-    rows = DeckManager(Path(__file__).resolve().parents[1]).load_deck_cards(deck_id)
+    rows = DeckManager(asset_root()).load_deck_cards(deck_id)
     return {r["id"]: (r["name"], r["suit"], r["rank"]) for r in rows}
 
 
