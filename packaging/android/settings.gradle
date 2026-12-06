@@ -1,5 +1,20 @@
 pluginManagement {
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    // Resolve Chaquopy directly from its versioned Maven Central implementation.
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == 'com.chaquo.python') {
+                useModule("com.chaquo.python:gradle:${requested.version}")
+            }
+        }
+    }
+    repositories {
+        exclusiveContent {
+            forRepository { mavenCentral() }
+            filter { includeGroupByRegex('com[.]chaquo[.]python([.].*)?') }
+        }
+        google()
+        gradlePluginPortal()
+    }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
