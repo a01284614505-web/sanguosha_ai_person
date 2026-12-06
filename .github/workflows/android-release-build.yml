@@ -2,7 +2,7 @@ name: v0.1.0 release binaries (Android unsigned)
 on:
   push:
     branches: [codex/v010-release-build]
-    paths: ['.github/workflows/android-release-build.yml']
+    paths: ['.github/workflows/android-release-build.yml', 'packaging/android/**']
 permissions:
   contents: read
 jobs:
