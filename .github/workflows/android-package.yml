@@ -40,7 +40,7 @@ jobs:
           "$sdk/aapt" dump badging "$apk" > /tmp/apk-badging.txt
           grep -F "sdkVersion:'29'" /tmp/apk-badging.txt
           grep -F "native-code: 'arm64-v8a'" /tmp/apk-badging.txt
-          grep -F "versionName='0.1.0'" /tmp/apk-badging.txt
+          grep -F "versionName='0.1.1'" /tmp/apk-badging.txt
           grep -E "application-icon-[0-9]+:.*ic_launcher" /tmp/apk-badging.txt
           python - "$apk" <<'PYAPK'
           import io, sys, zipfile
@@ -49,7 +49,9 @@ jobs:
                   names = app.namelist()
                   assert "sg_assets/frontend/assets/favicon.png" in names
                   assert "sg_assets/frontend/js/skins_gallery.js" in names
-                  assert not any(n.startswith(("sg_assets/frontend/assets/heroes/", "sg_assets/frontend/assets/cards/", "sg_assets/frontend/assets/audio/")) and not n.endswith("/") for n in names)
+                  assert any(n.startswith("sg_assets/frontend/assets/heroes/") and n.endswith(".jpg") for n in names), "hero artwork missing"
+                  assert any(n.startswith("sg_assets/frontend/assets/cards/") and n.endswith(".png") for n in names), "card art missing"
+                  assert any(n.startswith("sg_assets/frontend/assets/audio/") for n in names), "audio assets missing"
           PYAPK
           cp "$apk" SanguoshaTavern-android10-arm64-test.apk
           sha256sum SanguoshaTavern-android10-arm64-test.apk > SanguoshaTavern-android10-arm64-test.apk.sha256

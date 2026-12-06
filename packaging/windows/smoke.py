@@ -114,6 +114,9 @@ def main():
                     raise TimeoutError("both listeners were not ready")
                 assert "三国杀酒馆" in fetch(port, "/index.html").decode("utf-8")
                 assert len(json.loads(fetch(port, "/api/heroes"))["heroes"]) > 0
+                # 默认原皮与手牌插画是必需资源：缺了它们牌桌只能显示文字兜底。
+                assert len(fetch(port, "/assets/heroes/caocao.jpg")) > 1024, "hero artwork missing"
+                assert len(fetch(port, "/assets/cards/sha.png")) > 1024, "card art missing"
                 asyncio.run(check_game(port))
                 print("Lobby, heroes and two local rule-AI turns passed.")
             except Exception:

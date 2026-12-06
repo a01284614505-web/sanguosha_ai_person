@@ -1,0 +1,33 @@
+name: Publish v0.1.1
+on:
+  push:
+    tags: ['v0.1.1']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    uses: ./.github/workflows/windows-package.yml
+  publish:
+    needs: windows
+    if: github.repository == 'a01284614505-web/sanguosha_ai_person'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: SanguoshaTavern-win-x64
+          path: out
+      - name: Verify the downloaded checksum
+        working-directory: out
+        run: sha256sum -c SanguoshaTavern-win-x64.zip.sha256
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd out && sha256sum SanguoshaTavern-win-x64.zip > SHA256SUMS.txt)
+          gh release create v0.1.1 out/SanguoshaTavern-win-x64.zip out/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title '三国杀酒馆 v0.1.1' --notes-file docs/releases/v0.1.1.md

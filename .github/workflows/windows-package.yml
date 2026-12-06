@@ -28,9 +28,10 @@ jobs:
           Expand-Archive -LiteralPath "$env:RUNNER_TEMP/sgs-win/SanguoshaTavern-win-x64.zip" -DestinationPath "$env:RUNNER_TEMP/sgs extracted"
           python packaging/windows/smoke.py "$env:RUNNER_TEMP/sgs extracted/SanguoshaTavern/SanguoshaTavern.exe"
           python -c 'import pefile,sys; pe=pefile.PE(sys.argv[1]); assert any(e.id == 14 for e in pe.DIRECTORY_ENTRY_RESOURCE.entries)' "$env:RUNNER_TEMP/sgs extracted/SanguoshaTavern/SanguoshaTavern.exe"
-          foreach ($legacy in @('heroes', 'cards', 'audio')) {
-            if (Get-ChildItem "$env:RUNNER_TEMP/sgs extracted" -Recurse -Directory | Where-Object { $_.Name -eq $legacy -and $_.Parent.Name -eq 'assets' }) { throw "Old media unexpectedly bundled: $legacy" }
-          }
+          $assets = "$env:RUNNER_TEMP/sgs extracted/SanguoshaTavern/_internal/frontend/assets"
+          if ((Get-ChildItem "$assets/heroes" -Filter '*.jpg').Count -lt 27) { throw "Hero artwork missing from the package: $assets/heroes" }
+          if ((Get-ChildItem "$assets/cards" -Filter '*.png').Count -lt 42) { throw "Card art missing from the package: $assets/cards" }
+          if (-not (Test-Path "$assets/audio/draw.mp3")) { throw "Audio assets missing from the package: $assets/audio" }
       - uses: actions/upload-artifact@v4
         with:
           name: SanguoshaTavern-win-x64

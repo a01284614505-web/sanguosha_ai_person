@@ -8,11 +8,11 @@
 
 | 版本 | 下载 | 怎么打开 |
 | --- | --- | --- |
-| Windows x64 | [下载 ZIP](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0/SanguoshaTavern-win-x64.zip) | 完整解压，双击 `SanguoshaTavern.exe`；保留同目录文件 |
+| Windows x64 | [下载 ZIP](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.1/SanguoshaTavern-win-x64.zip) | 完整解压，双击 `SanguoshaTavern.exe`；保留同目录文件 |
 | Android 10+（ARM64） | [下载 APK](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0/SanguoshaTavern-android10-arm64.apk) | 下载安装；不支持 32 位设备 |
 | 从源码运行 | [启动命令](#从源码运行) | 用 Python 启动，再开浏览器 |
 
-两个包都内置引擎，不用另装 Python。Windows 解压后打开默认浏览器，关掉控制台会停止游戏服务；Android 正式版可与旧预览版同时安装，旧存档仍留在预览版。查看 [v0.1.0 发布说明](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0)、[下载校验和](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0/SHA256SUMS.txt) 或 [旧预览版](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0-preview.1)。
+两个包都内置引擎，不用另装 Python。Windows 解压后打开默认浏览器，关掉控制台会停止游戏服务；Android 正式版可与旧预览版同时安装，旧存档仍留在预览版。查看 [v0.1.1 发布说明](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.1)、[下载校验和](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.1/SHA256SUMS.txt) 或 [旧预览版](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0-preview.1)。v0.1.1 只重发 Windows 包，修好了安装版看不到原皮和牌面的问题；Android 包的牌面修复要等下一次带签名的构建。
 
 ![三国杀酒馆单机正式版 · Windows / Android](docs/releases/release-cover.png)
 
@@ -96,4 +96,4 @@ python scripts/verify_project.py
 - **链接目录，不是打包素材。** 皮肤页的远程候选来自[无名杀固定的历史提交](https://github.com/libccy/noname/tree/c9f9424eff49d7f5deacbe5e3dad76c0c0fb6a03/image/skin)。本仓库目录保存来源链接和文件校验值，不随安装包分发这些候选图片。预览、选择或主动点「一键下载全部皮肤」时，游戏才通过指定来源下载并缓存在当前游戏服务器；本地单机版就缓存在这台设备上。联网受限时可能下载失败，已选皮肤不会被批量下载替换。
 - **自己导入。** 在武将的皮肤面板可上传本地 PNG、JPEG、WebP，也能粘贴公开的 GitHub 原图链接。链接导入会下载图片，只作为该档案的皮肤使用；请只导入你有权使用的图片。其他网站可先保存获准使用的图片，再从本地导入。
 - **授权边界。** 上游根目录有 [GPL-3.0 文件](https://github.com/libccy/noname/blob/c9f9424eff49d7f5deacbe5e3dad76c0c0fb6a03/LICENSE)，但本项目未核实它覆盖候选图中的每一张插画。链接和缓存不等于取得授权，也不意味着图片可以商用或再分发。角色和素材的相关权利归其各自权利人；本项目与官方无关。
-- **遗留素材。** 预览版 1 和源码中还有一些默认立绘、牌图和音频，逐项授权没有核清。这次网页更新不删除、不替换这些文件，也不把它们与只提供下载链接的候选皮肤混为一谈。
+- **随包的默认立绘、牌图和音频。** 仓库里的默认立绘、42 张牌面插画和音效是项目自带资源，逐项授权没有核清；v0.1.1 起 Windows 安装包重新包含它们，否则牌桌只剩文字兜底。它们和只提供下载链接的候选皮肤分开管理：候选皮肤按需下载，默认资源随包分发，仅用于本机离线游玩，不提供导出或再分发。

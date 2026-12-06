@@ -9,16 +9,12 @@ New-Item -ItemType Directory -Path (Join-Path $OutputDir 'spec') | Out-Null
 $archive = Join-Path $OutputDir 'assets.tar'
 Push-Location $repo
 try {
-    python -c 'import platform, struct, sys; assert sys.platform == "win32" and platform.machine().upper() in {"AMD64", "X86_64"} and struct.calcsize("P") == 8'
+    python -c "import platform, struct, sys; assert sys.platform == 'win32' and platform.machine().upper() in {'AMD64', 'X86_64'} and struct.calcsize('P') == 8"
     if ($LASTEXITCODE -ne 0) { throw 'A Windows x64 Python is required.' }
     git archive --format=tar --output=$archive HEAD frontend data worldbook worldbook_generated game_engine/strategy_examples game_engine/main_engine.py game_engine/state_manager.py game_engine/card_flow.py game_engine/skill_dsl.py game_engine/skill_runtime_core.py game_engine/skill_runtime_state.py game_engine/skill_manager.py game_engine/skills_wei.py game_engine/skills_qun.py game_engine/skills_wu.py
     if ($LASTEXITCODE -ne 0) { throw 'Could not stage bundled assets.' }
     tar -xf $archive -C $seed
     if ($LASTEXITCODE -ne 0) { throw 'Could not unpack bundled assets.' }
-    foreach ($legacy in @('heroes', 'cards', 'audio')) {
-        $media = Join-Path $seed "frontend/assets/$legacy"
-        if (Test-Path -LiteralPath $media) { Remove-Item -LiteralPath $media -Recurse -Force }
-    }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../android/app/src/main/launcher-icon-source.png') -Destination (Join-Path $seed 'frontend/assets/favicon.png') -Force
 
     $flags = @('--icon', (Join-Path $PSScriptRoot 'SanguoshaTavern.ico'), '--noconfirm', '--clean', '--onedir', '--console', '--noupx', '--name', 'SanguoshaTavern', '--paths', $repo,
@@ -26,7 +22,8 @@ try {
         '--collect-submodules', 'websockets', '--hidden-import', 'game_engine.skills_shu', '--hidden-import', 'game_engine.skills_wei',
         '--hidden-import', 'game_engine.skills_wu', '--hidden-import', 'game_engine.skills_qun')
     foreach ($folder in @('frontend', 'data', 'worldbook', 'worldbook_generated', 'game_engine')) {
-        $flags += @('--add-data', "${seed}/${folder}:$folder")
+        # PyInstaller 在 Windows 上用 ';' 分隔 --add-data 的源与目标目录。
+        $flags += @('--add-data', "${seed}/${folder};$folder")
     }
     python -m PyInstaller @flags (Join-Path $PSScriptRoot 'launcher.py')
     if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed.' }
