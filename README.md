@@ -4,7 +4,7 @@
 
 这是非官方个人项目。现在能玩的就是单人五人身份局，暂时不能和好友同桌。
 
-## 下载试玩
+## 下载就能开玩
 
 | 版本 | 下载 | 怎么打开 |
 | --- | --- | --- |
@@ -13,6 +13,8 @@
 | 从源码运行 | [启动命令](#从源码运行) | 用 Python 启动，再开浏览器 |
 
 当前常用下载仍是预览版 1；下方的界面和皮肤工具是主分支上的更新。两个安装包都内置引擎，不用另装 Python。Windows 使用默认浏览器，关掉控制台就会停服；Android 使用内置 WebView。要验证下载或查看测试签名的说明，见 [v0.1.0-preview.1 发布页](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0-preview.1)。
+
+![三国杀酒馆单机预览版 · Windows / Android](docs/releases/preview-cover.png)
 
 ## 游戏截图
 
