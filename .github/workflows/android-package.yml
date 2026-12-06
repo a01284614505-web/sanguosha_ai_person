@@ -1,5 +1,6 @@
 name: Android APK
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [codex/desktop-android-packaging]
@@ -39,6 +40,17 @@ jobs:
           "$sdk/aapt" dump badging "$apk" > /tmp/apk-badging.txt
           grep -F "sdkVersion:'29'" /tmp/apk-badging.txt
           grep -F "native-code: 'arm64-v8a'" /tmp/apk-badging.txt
+          grep -F "versionName='0.1.0'" /tmp/apk-badging.txt
+          grep -E "application-icon-[0-9]+:.*ic_launcher" /tmp/apk-badging.txt
+          python - "$apk" <<'PYAPK'
+          import io, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              with zipfile.ZipFile(io.BytesIO(apk.read("assets/chaquopy/app.imy"))) as app:
+                  names = app.namelist()
+                  assert "sg_assets/frontend/assets/favicon.png" in names
+                  assert "sg_assets/frontend/js/skins_gallery.js" in names
+                  assert not any(n.startswith(("sg_assets/frontend/assets/heroes/", "sg_assets/frontend/assets/cards/", "sg_assets/frontend/assets/audio/")) and not n.endswith("/") for n in names)
+          PYAPK
           cp "$apk" SanguoshaTavern-android10-arm64-test.apk
           sha256sum SanguoshaTavern-android10-arm64-test.apk > SanguoshaTavern-android10-arm64-test.apk.sha256
       - uses: actions/upload-artifact@v4

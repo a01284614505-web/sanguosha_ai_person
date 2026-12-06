@@ -1,0 +1,13 @@
+name: v0.1.0 candidate builds
+on:
+  push:
+    branches: [codex/v010-release-candidate]
+    paths: ['.github/workflows/release-candidate-v010.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    uses: ./.github/workflows/windows-package.yml
+  android:
+    uses: ./.github/workflows/android-package.yml

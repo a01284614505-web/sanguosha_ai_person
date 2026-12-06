@@ -15,7 +15,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not stage bundled assets.' }
     tar -xf $archive -C $seed
     if ($LASTEXITCODE -ne 0) { throw 'Could not unpack bundled assets.' }
-    $flags = @('--noconfirm', '--clean', '--onedir', '--console', '--noupx', '--name', 'SanguoshaTavern', '--paths', $repo,
+    foreach ($legacy in @('heroes', 'cards', 'audio')) {
+        $media = Join-Path $seed "frontend/assets/$legacy"
+        if (Test-Path -LiteralPath $media) { Remove-Item -LiteralPath $media -Recurse -Force }
+    }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../android/app/src/main/launcher-icon-source.png') -Destination (Join-Path $seed 'frontend/assets/favicon.png') -Force
+
+    $flags = @('--icon', (Join-Path $PSScriptRoot 'SanguoshaTavern.ico'), '--noconfirm', '--clean', '--onedir', '--console', '--noupx', '--name', 'SanguoshaTavern', '--paths', $repo,
         '--distpath', (Join-Path $OutputDir 'dist'), '--workpath', (Join-Path $OutputDir 'work'), '--specpath', (Join-Path $OutputDir 'spec'),
         '--collect-submodules', 'websockets', '--hidden-import', 'game_engine.skills_shu', '--hidden-import', 'game_engine.skills_wei',
         '--hidden-import', 'game_engine.skills_wu', '--hidden-import', 'game_engine.skills_qun')

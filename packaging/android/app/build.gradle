@@ -13,10 +13,13 @@ if (!(architecture in ['arm64-v8a', 'x86_64'])) {
 tasks.register('stageGamePython', Sync) {
     into stagedPython
     from(repositoryRoot) { include 'game_server.py', 'game_engine/**/*.py' }
+    into('sg_assets/frontend/assets') {
+        from('src/main/launcher-icon-source.png') { rename { 'favicon.png' } }
+    }
     into('sg_assets') {
         from(repositoryRoot) {
             include 'frontend/**', 'data/*.json', 'worldbook/**', 'worldbook_generated/**', 'game_engine/strategy_examples/*.json'
-            exclude 'data/deck_settings.json', 'data/hero_packages.json', '**/.DS_Store', '**/__pycache__/**'
+            exclude 'frontend/assets/heroes/**', 'frontend/assets/cards/**', 'frontend/assets/audio/**', 'frontend/assets/favicon.png', 'data/deck_settings.json', 'data/hero_packages.json', '**/.DS_Store', '**/__pycache__/**'
         }
     }
 }
@@ -33,7 +36,7 @@ android {
         applicationId 'org.sanguosha.tavern'
         minSdk 29
         targetSdk 35
-        versionCode 1
+        versionCode 3
         versionName '0.1.0'
         ndk { abiFilters architecture }
     }
