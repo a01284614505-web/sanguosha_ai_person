@@ -1,20 +1,20 @@
 # 三国杀酒馆（重磅：LLM算法已更新！）
 
-想打三国杀，但凑不齐人？和规则ai玩，嫌它们不像人？最新安装包已更新，填入你的key，选个武将，直接开始！席间聊天功能：体验边玩边和ai聊天的乐趣！（仅支持LLM模式）
+想打三国杀，但凑不齐人？和规则ai玩，嫌它们不像人？填入你的key，选个武将，直接开始！席间聊天功能：体验边玩边和ai聊天的乐趣！（仅支持LLM模式）
 
 （对游玩体验有疑虑？使用规则ai开始。注意：请在设置页中修改出牌时间，否则会因规则ai速度问题影响体验）
 
-这是非官方个人项目。当前仅开放单人五人身份局，联机和其他模式会在后续开发中陆续加入，敬请期待！
+这是非官方个人项目。当前可玩单人五人身份局；联机处于源码实验阶段，使用限制见下文。
 
 ## 下载就能开玩（请确保您有一个浏览器，当然这是废话）
 
 | 版本 | 下载 | 怎么打开 |
 | --- | --- | --- |
-| Windows x64 | [下载 ZIP](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.1/SanguoshaTavern-win-x64.zip) | 完整解压，双击 `SanguoshaTavern.exe`；保留同目录文件 |
-| Android 10+（ARM64） | [下载 APK](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0/SanguoshaTavern-android10-arm64.apk) | 下载安装；仅支持64位 |
+| Windows x64（最近正式包） | [下载 ZIP](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.1/SanguoshaTavern-win-x64.zip) | 完整解压，双击 `SanguoshaTavern.exe`；保留同目录文件 |
+| Android 10+（最近正式包，ARM64） | [下载 APK](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0/SanguoshaTavern-android10-arm64.apk) | 下载安装；仅支持64位 |
 | 从源码运行 | [启动命令](#从源码运行) | 用 Python 启动，再开浏览器 |
 
-两个包都内置引擎，不用另装 Python。Windows 解压后打开默认浏览器，关掉控制台会停止游戏服务；Android 正式版可与旧预览版同时安装，旧存档仍留在预览版。查看 [v0.1.1 发布说明](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.1)、[下载校验和](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.1/SHA256SUMS.txt) 或 [旧预览版](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0-preview.1)。v0.1.1 只重发 Windows 包，修好了安装版看不到原皮和牌面的问题；Android 包的牌面修复要等下一次带签名的构建。
+两个包都内置引擎，不用另装 Python。Windows 解压后打开默认浏览器，关掉控制台会停止游戏服务；Android 正式版可与旧预览版同时安装，旧存档仍留在预览版。查看 [v0.1.1 发布说明](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.1)、[下载校验和](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.1/SHA256SUMS.txt) 或 [旧预览版](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0-preview.1)。这些正式下载包尚不包含下文的联机实验功能；本次联机测试版不作为正式发行，也没有创建新的 Release。
 
 ![三国杀酒馆单机正式版 · Windows / Android](docs/releases/release-cover.png)
 
@@ -84,6 +84,21 @@ python game_server.py
 ```
 
 打开 `http://localhost:8888`。源码启动使用 HTTP 8888 与 WebSocket 8889；不要把未做访问控制的测试服务直接暴露到公网。
+
+## 联机测试（源码实验）
+
+联机仅支持五人身份局，真人以外的空席由规则 AI 补齐。当前只验证过本机双浏览器的选将、发牌、聊天、单次结束出牌和断线重连；没有验证完整牌局、Android 真机或公网部署。房主断线会关闭房间；其他玩家断线后由规则 AI 临时接管，五分钟内可在原浏览器标签页重连并恢复席位，超时后退出真人席位、角色继续由规则 AI 控制。该实验功能不在上面的正式安装包中，也不能视为可安全公网使用的服务。
+
+在安装 Python 3.11+ 的电脑上运行独立房间服务：
+
+```powershell
+python -m pip install -r requirements.txt
+python multiplayer_server.py
+```
+
+在同一台电脑的两个独立浏览器窗口打开 `http://127.0.0.1:8888/`，一人创建房间并把房间号告诉另一人；另一人加入并准备后，由房主开局。要在可信局域网试用，可运行 `python multiplayer_server.py --host 0.0.0.0`，其他玩家打开 `http://房主局域网IP:8888/` 并输入房间号。页面使用 TCP 8888，WebSocket 使用 TCP 8889；具体网络和防火墙需允许访问。请在运行窗口按 Ctrl+C 停止服务。
+
+局域网服务没有账户认证、连接限速或公网防护，不要直接暴露到互联网。公网使用还需要 HTTPS/WSS 代理、访问控制与防滥用措施，并经过多客户端验证。当前 Android 包的 WebView 只允许本机地址，不能直接用作远程联机客户端。详细步骤和限制见[联机测试说明](docs/联机测试说明.md)。
 
 跑回归测试：
 

@@ -1,0 +1,11 @@
+const assert = require('assert');
+global.window = { location: { protocol: 'http:', hostname: '192.168.1.2', host: '192.168.1.2:8888', port: '8888', search: '?room=1' } };
+let url;
+global.WebSocket = class { constructor(value) { url = value; } };
+const GameClient = require('../frontend/js/ws_client.js');
+new GameClient().connect();
+assert.strictEqual(url, 'ws://192.168.1.2:8889');
+window.location = { protocol: 'https:', hostname: 'room.example', host: 'room.example', port: '', search: '?room=1' };
+new GameClient().connect();
+assert.strictEqual(url, 'wss://room.example/ws');
+console.log('Room WebSocket URLs OK');

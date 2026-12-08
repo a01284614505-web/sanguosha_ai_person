@@ -49,7 +49,10 @@ class GameClient {
         const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
         const httpPort = Number(window.location.port || (window.location.protocol === 'https:' ? 443 : 80));
         const wsPort = httpPort === 80 || httpPort === 443 ? 8889 : httpPort + 1;
-        const wsUrl = `${scheme}://${window.location.hostname || '127.0.0.1'}:${wsPort}`;
+        const roomViaHttps = window.location.protocol === 'https:' &&
+            new URLSearchParams(window.location.search).get('room') === '1';
+        const wsUrl = roomViaHttps ? `wss://${window.location.host}/ws` :
+            `${scheme}://${window.location.hostname || '127.0.0.1'}:${wsPort}`;
         console.log('[WS] 连接:', wsUrl);
         this.ws = new WebSocket(wsUrl);
         
@@ -88,6 +91,24 @@ class GameClient {
                 this.gameId = data.game_id;
                 console.log('[游戏] 已创建:', this.gameId);
                 if (this.onGameCreated) this.onGameCreated(data);
+                break;
+
+            case Protocol.OUTBOUND.ROOM_STATE:
+                if (this.onRoomState) this.onRoomState(data.room);
+                break;
+            case Protocol.OUTBOUND.ROOM_LEFT:
+                if (this.onRoomLeft) this.onRoomLeft();
+                break;
+            case Protocol.OUTBOUND.ROOM_GAME_STARTED:
+                this.gameId = data.game_id;
+                if (this.onRoomGameStarted) this.onRoomGameStarted(data);
+                break;
+            case Protocol.OUTBOUND.ROOM_RESUMED:
+                this.gameId = data.game_id;
+                if (this.onRoomResumed) this.onRoomResumed(data);
+                break;
+            case Protocol.OUTBOUND.ROOM_CLOSED:
+                if (this.onRoomClosed) this.onRoomClosed(data);
                 break;
 
             case Protocol.OUTBOUND.GAME_RESUMED:

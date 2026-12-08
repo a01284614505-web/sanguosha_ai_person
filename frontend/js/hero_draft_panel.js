@@ -41,6 +41,9 @@
     function me() {
         const st = S.state;
         if (!st) return null;
+        if (Object.hasOwn(st, 'viewer_id')) {
+            return (st.players || []).find(p => p.id === st.viewer_id) || null;
+        }
         return (st.players || []).find(p => !p.is_ai) || null;
     }
 
@@ -245,7 +248,8 @@
             const hd = state && state.hero_draft;
             const mine = me();
             // 请求之后的状态里自己已不在"还在选"名单里：被托管 / 超时代选了，收起选择区。
-            if (S.req && hd && hd.active && mine && !(hd.pending_ids || []).includes(mine.id)) {
+            if (S.req && hd && hd.active && mine && S.req.draft && hd.stage === S.req.draft.stage &&
+                    !(hd.pending_ids || []).includes(mine.id)) {
                 S.submitted = true;
             }
             if (!hd || !hd.active) { S.req = null; S.submitted = false; }

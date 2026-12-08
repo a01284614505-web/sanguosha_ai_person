@@ -31,10 +31,10 @@ class ProtocolSyncTest(unittest.TestCase):
             "protocol.js 与 protocol.py 不同步：请运行 python scripts/gen_protocol_js.py",
         )
 
-    def test_inbound_types_are_fourteen(self):
+    def test_inbound_types(self):
         self.assertEqual(
-            len(protocol.ALL_INBOUND), 14,
-            f"入站消息类型应为 14 种，当前 {len(protocol.ALL_INBOUND)} 种: {protocol.ALL_INBOUND}",
+            len(protocol.ALL_INBOUND), 20,
+            f"入站消息类型应为 20 种，当前 {len(protocol.ALL_INBOUND)} 种: {protocol.ALL_INBOUND}",
         )
         self.assertEqual(
             set(protocol.ALL_INBOUND),
@@ -42,14 +42,14 @@ class ProtocolSyncTest(unittest.TestCase):
                 "create_game", "player_action", "chat", "card_animation_done",
                 "end_game", "update_ai_config", "set_trustee", "ping", "server_info",
                 "resume_game", "update_settings", "post_death_action",
-                "set_pause", "leave_game",
+                "set_pause", "leave_game", "room_create", "room_join", "room_ready", "room_leave", "room_start", "room_resume",
             },
         )
 
-    def test_outbound_types_are_twenty_five(self):
+    def test_outbound_types(self):
         self.assertEqual(
-            len(protocol.ALL_OUTBOUND), 25,
-            f"出站消息类型应为 25 种，当前 {len(protocol.ALL_OUTBOUND)} 种: {protocol.ALL_OUTBOUND}",
+            len(protocol.ALL_OUTBOUND), 30,
+            f"出站消息类型应为 30 种，当前 {len(protocol.ALL_OUTBOUND)} 种: {protocol.ALL_OUTBOUND}",
         )
         self.assertEqual(
             set(protocol.ALL_OUTBOUND),
@@ -59,7 +59,7 @@ class ProtocolSyncTest(unittest.TestCase):
                 "event_notification", "ai_config_updated", "end_game_accepted",
                 "game_end", "trustee_status", "decision_trace", "error",
                 "game_resumed", "resume_failed", "cognitive_notes", "chat_rejected",
-                "post_death_action_result", "pause_status", "leave_game_result",
+                "post_death_action_result", "pause_status", "leave_game_result", "room_state", "room_left", "room_game_started", "room_resumed", "room_closed",
             },
         )
 

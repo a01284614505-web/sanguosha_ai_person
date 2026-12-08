@@ -140,6 +140,7 @@
         if (Array.isArray(G.sel.action.valid_target_groups)) {
             return Math.max(1, ...G.sel.action.valid_target_groups.map(group => group.length));
         }
+        if (G.sel.action.target_count === 2) return 2;
         if (G.sel.kind === 'skill') return 1;
         const rule = (G.hand[G.sel.index] || {}).target_rule || {};
         return Math.max(1, Number(rule.max) || 1);
@@ -764,6 +765,9 @@
             return name + '：' + need + '（已选 ' + G.sel.cards.length + ' 张）';
         }
         const desc = G.sel.action.description ? '<br><small class="muted">' + esc(G.sel.action.description) + '</small>' : '';
+        if (G.sel.action.requires_target && G.sel.action.target_count === 2 && !selectionReady()) {
+            return name + (G.sel.targets.length ? '：选择第二名<em>目标角色</em>' : '：选择第一名<em>目标角色</em>') + desc;
+        }
         if (G.sel.action.requires_target && !G.sel.targets.length) return name + '：选择一名<em>目标角色</em>' + desc;
         return '点击<em>确定</em>发动' + name + desc;
     }
@@ -1665,6 +1669,10 @@
     // ------------------------------------------------------------------ 消息处理
     /** 连上服务器后立刻用大厅配置开局。 */
     gameClient.onConnect = function () {
+        if (window.RoomUI && RoomUI.active) {
+            RoomUI.connected();
+            return;
+        }
         // 本标签页已有进行中的对局（刷新页面、断线后自动重连）：接回原局，不重新开局。
         const active = store.sget('activeGame', null);
         if (active && active.game_id && active.profile_id && !G.ended) {
@@ -1954,6 +1962,7 @@
 
     /** 对局结束：保存结算快照（结算页读取）、更新本机战绩与身份卡、弹出胜负印。 */
     gameClient.onGameEnd = function (data) {
+        if (window.RoomUI && RoomUI.active) RoomUI.clearSession();
         G.ended = true;
         clearInterval(G.pauseTicker);
         document.getElementById('pauseOverlay').hidden = true;
@@ -1999,7 +2008,7 @@
         const publicTeamLabel = ['2v2', '斗地主'].includes(state.mode) ? state.mode + ' · ' : '';
         document.getElementById('endMessage').textContent = [publicTeamLabel + winText,
             winner === 'aborted' || winner === 'draw' ? data.message : ''].filter(Boolean).join('。') || data.message || '';
-        document.getElementById('endResult').hidden = false;
+        document.getElementById('endResult').hidden = !!(window.RoomUI && RoomUI.active);
         ChatPanel.addLog(data.message || '对局结束', 'important');
         sfx(decided ? (result.player_won ? 'win' : 'lose') : 'click');
         // 稍等动画收尾再弹窗，让玩家看到最后一张牌
@@ -2023,7 +2032,17 @@
     const RECONNECT_GIVE_UP_MS = 5 * 60 * 1000;
     gameClient.onDisconnect = function (info) {
         if (G.ended) return;
+        if (window.RoomUI && RoomUI.active && gameClient.autoReconnect) {
+            G.turn = null; G.sel = null;
+            if (G.req) { G.req = null; clearInterval(G.reqTimer); }
+            setReconnectBanner('连接中断，规则 AI 暂时托管，正在尝试重连…');
+            return;
+        }
         if (!gameClient.autoReconnect) {
+            if (window.RoomUI && RoomUI.active) {
+                showFatal('联机连接已断开', '当前测试版断线会中止对局，请回到房间重新开局。');
+                return;
+            }
             showFatal('连不上游戏服务', '请先运行 game_server.py，再回到大厅开局。');
             return;
         }
@@ -2457,8 +2476,10 @@
     }
 
     function boot() {
-        G.cfg = loadConfig();
+        const multiplayer = new URLSearchParams(location.search).get('room') === '1';
+        G.cfg = multiplayer ? { hero_draft: 'standard', ais: [], chat: {enabled: true} } : loadConfig();
         bindUI();
+        if (multiplayer && window.RoomUI) RoomUI.init(gameClient);
         ChatPanel.init({
             getPlayers: () => G.players,
             getMeId: () => G.meId,

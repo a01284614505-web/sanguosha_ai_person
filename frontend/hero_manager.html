@@ -201,8 +201,12 @@
             <div class="converter-area">
                 <div class="input-panel">
                     <label style="color: var(--text-gold); font-weight: bold;">武将包：</label>
-                    <input id="packageId" placeholder="包 ID，例如 my_favorites" maxlength="48">
-                    <input id="packageName" placeholder="包名称" maxlength="80">
+                    <input id="packageId" value="my_heroes" placeholder="包 ID，例如 my_favorites" maxlength="48">
+                    <input id="packageName" value="我的武将" placeholder="包名称" maxlength="80">
+                    <input id="packageVersion" value="1.0" placeholder="版本" maxlength="32" aria-label="包版本">
+                    <label for="heroImportFile" style="display:block;border:2px dashed #aa9165;padding:16px;cursor:pointer" id="heroDropZone">拖放武将 JSON 或无名杀扩展 ZIP 到此处，或点击选择文件（手机也可选择）</label>
+                    <input id="heroImportFile" type="file" accept=".json,.zip,application/json,application/zip" style="max-width:100%">
+                    <small>ZIP 只识别部分静态武将数据，不运行脚本；技能仅为资料，导入前请检查。</small>
                     <label style="color: var(--text-gold); font-weight: bold;">输入贴吧格式：</label>
                     <textarea id="inputText" placeholder="刘备 蜀&#10;称号:乱世的枭雄&#10;编号:SHU 001&#10;体力:4&#10;画师:KayaK&#10;技能:&#10;仁德：..."></textarea>
                     <div style="display: flex; gap: 12px;">
@@ -210,7 +214,7 @@
                         <button class="btn-primary" onclick="convertWithAI()">使用AI转换</button>
                     </div>
                     <div style="display:grid;gap:8px;margin-top:8px">
-                        <label style="color:var(--text-muted)">AI 转换配置（仅在本次请求中使用）</label>
+                        <label style="color:var(--text-muted)">AI 转换配置（可使用本机已保存的连接；转换成功后清空 Key）</label>
                         <select id="convertProvider"></select>
                         <input id="convertModel" placeholder="模型名称">
                         <input id="convertUrl" placeholder="兼容 API 地址（可选）">
@@ -222,6 +226,7 @@
                     <label style="color: var(--text-gold); font-weight: bold;">输出JSON：</label>
                     <textarea id="outputJSON" aria-label="可编辑英雄 JSON"></textarea>
                     <small style="color:var(--text-muted)">可直接编辑英雄 ID、技能 DSL 与 implementation_status，也可粘贴 JSON；新技能默认 data_only，确认 DSL 可用后再设为 active。</small>
+                    <label><input id="enableAfterImport" type="checkbox" checked> 导入后启用此包（影响新开局）</label>
                     <div style="display:flex;gap:10px;flex-wrap:wrap">
                         <button class="btn-primary" onclick="importHero()">导入到服务器</button>
                         <button class="btn-primary" onclick="saveJSON()">下载JSON</button>
@@ -282,14 +287,50 @@
                 <li>查看右侧生成的JSON</li>
                 <li>确认生成的 ASCII 武将 ID 唯一；普通描述或 AI 转换技能默认仅作为资料展示</li>
                 <li>点击“导入到服务器”完成校验和原子保存，或下载 JSON 留作备份</li>
-                <li>在武将包列表中启用后，新开局会把该包武将加入将池；已开始的对局保持原快照</li>
+                <li>默认导入后启用，也可取消勾选并稍后在包列表中启用；新开局使用新将池，已开始的对局保持原快照</li>
             </ol>
+            <details><summary>给客户端 AI 的转换提示词</summary>
+                <p>请将武将资料转为一个 JSON 对象，只输出 JSON。字段：id（唯一小写 ASCII 字母数字和下划线，以 custom_ 开头，最多 48 字符）、name、faction（魏、蜀、吴、群之一）、sex（male 或 female）、max_hp（1 至 8 的整数）、title、skills 数组（最多 12 项）。每个技能包含 name、description、type、implementation_status（data_only）；技能名称不得与现有技能重复。忠实保留技能原文，不编造效果或假装实现技能。资料如下：（粘贴资料）</p>
+                <p>将结果粘贴到输出框并检查后导入。data_only 仅展示资料，不代表技能已实现。</p>
+            </details>
         </section>
 
     </div>
 </div>
 
     <script>
+        const heroFileInput = document.getElementById('heroImportFile');
+        const heroDropZone = document.getElementById('heroDropZone');
+        async function loadHeroFile(file) {
+            const status = document.getElementById('managerStatus');
+            if (!file) return;
+            try {
+                if (/\.zip$/i.test(file.name)) {
+                    if (file.size > 5000000) throw new Error('ZIP 超过 5 MB');
+                    const response = await fetch('/api/heroes/preview-noname', {method:'POST', headers:{'Content-Type':'application/zip'}, body:file});
+                    const result = await response.json();
+                    if (!response.ok || !result.success) throw new Error(result.message || 'ZIP 预览失败');
+                    if (!result.heroes.length) throw new Error('未识别到完整静态武将；该扩展格式可能暂不支持');
+                    document.getElementById('outputJSON').value = JSON.stringify(result.heroes, null, 2);
+                    status.textContent = `识别 ${result.heroes.length} 名武将，跳过 ${result.skipped} 条不完整记录。仅识别部分静态格式，请核对技能、ID 和遗漏后导入。`;
+                    return;
+                }
+                if (file.size > 1000000) throw new Error('JSON 超过 1 MB');
+                const hero = JSON.parse(await file.text());
+                if (!hero || typeof hero !== 'object') throw new Error('需要武将对象或数组');
+                if (!Array.isArray(hero) && Array.isArray(hero.heroes)) {
+                    const metadata = hero.package || hero;
+                    if (metadata.id) document.getElementById('packageId').value = metadata.id;
+                    if (metadata.name) document.getElementById('packageName').value = metadata.name;
+                    if (metadata.version) document.getElementById('packageVersion').value = metadata.version;
+                }
+                document.getElementById('outputJSON').value = JSON.stringify(hero, null, 2);
+                status.textContent = '文件已载入，请检查后点击导入到服务器。';
+            } catch (error) { status.textContent = '文件读取失败：' + error.message; }
+        }
+        heroFileInput.addEventListener('change', () => loadHeroFile(heroFileInput.files[0]));
+        heroDropZone.addEventListener('dragover', event => { event.preventDefault(); });
+        heroDropZone.addEventListener('drop', event => { event.preventDefault(); loadHeroFile(event.dataTransfer.files[0]); });
         // 武将名称到ID的映射
         const nameToId = {
             '刘备': 'liubei', '关羽': 'guanyu', '张飞': 'zhangfei',
@@ -439,13 +480,28 @@
             const status = document.getElementById('managerStatus');
             try {
                 const hero = JSON.parse(document.getElementById('outputJSON').value);
+                const heroes = Array.isArray(hero) ? hero : (hero && Array.isArray(hero.heroes) ? hero.heroes : null);
                 const packageData = { id: document.getElementById('packageId').value.trim(),
-                    name: document.getElementById('packageName').value.trim(), version: '1.0' };
-                const response = await fetch('/api/heroes/import', { method:'POST', headers:{'Content-Type':'application/json'},
-                    body:JSON.stringify({ package:packageData, hero }) });
+                    name: document.getElementById('packageName').value.trim(), version: document.getElementById('packageVersion').value.trim() || '1.0' };
+                const response = await fetch(heroes ? '/api/heroes/import-batch' : '/api/heroes/import', { method:'POST', headers:{'Content-Type':'application/json'},
+                    body:JSON.stringify(heroes ? { package:packageData, heroes } : { package:packageData, hero }) });
                 const result = await response.json();
                 if (!response.ok || !result.success) throw new Error(result.message || '导入失败');
-                status.textContent = `已导入 ${result.hero.name}。新包默认关闭，请在包列表中启用。`;
+                status.textContent = heroes ? `已导入 ${result.heroes.length} 名武将。` : `已导入 ${result.hero.name}。`;
+                if (document.getElementById('enableAfterImport').checked) {
+                    try {
+                        const enableResponse = await fetch(`/api/hero-packages/${encodeURIComponent(result.package.id)}/enabled`, {
+                            method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({enabled:true})
+                        });
+                        const enabled = await enableResponse.json();
+                        if (!enableResponse.ok || !enabled.success) throw new Error(enabled.message || '启用失败');
+                        status.textContent += ' 武将包已启用，新开局生效。';
+                    } catch (error) {
+                        status.textContent += ' 但启用失败：' + error.message + '。请在包列表中启用，无需重复导入。';
+                    }
+                } else {
+                    status.textContent += ' 请在需要时于包列表中启用。';
+                }
                 refreshPackages();
             } catch (error) { status.textContent = '导入失败：' + error.message; }
         }
@@ -549,6 +605,13 @@
         refreshBackups();
     </script>
     <script src="js/sgs_common.js?v=20261206ui2"></script>
+    <script src="js/protocol.js?v=20261017e"></script>
+    <script src="js/connection_library.js?v=20261206ui1"></script>
+    <script>
+        const conversionProvider = () => document.getElementById('convertProvider').value;
+        ConnectionLibrary.attach(document.getElementById('convertUrl'), 'urls', conversionProvider);
+        ConnectionLibrary.attach(document.getElementById('convertKey'), 'keys', conversionProvider);
+    </script>
     <script src="js/skill_trial.js?v=20261019a"></script>
     <script src="js/skill_certification.js?v=20261020b2"></script>
     <script src="js/global_settings.js?v=20261206ui1"></script>

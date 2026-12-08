@@ -5,6 +5,7 @@ import json
 import logging
 import math
 import os
+import secrets
 import sys
 import time
 import traceback
@@ -26,6 +27,9 @@ from game_engine.hero_registry import HeroRegistry
 from game_engine.game_logs import GameLogStore, build_game_log, validate_game_id
 from game_engine.identity_system import IdentitySystem
 from game_engine.mode_registry import get_mode
+from game_engine.room_registry import RoomRegistry
+from game_engine.multiplayer_game import create_table
+from game_engine.multiplayer_projection import project_event
 from game_engine.seats import seat_of
 from game_engine.card_knowledge import sees_move_face
 from game_engine.protocol import INBOUND, OUTBOUND, ENGINE_EVENT, ENGINE_EVENT_MAP, ENGINE_EVENTS
@@ -92,6 +96,11 @@ class GameServer:
 
     def __init__(self, history_path=None, recovery_path=None):
         self.engines = {}
+        self.rooms = RoomRegistry()
+        self.multiplayer = {}  # ws -> (engine, player_id); never trust an ID sent by the client
+        self.multiplayer_tasks = {}  # room code -> task
+        self.multiplayer_games = {}  # room code -> engine, controllers and reconnect sessions
+        self.multiplayer_sessions = {}  # private token -> one guest seat
         self.tasks = {}
         self.ws_map = {}            # ws -> game_id
         self.viewers = {}           # game_id -> 当前观看的 ws（可在重连时替换）
@@ -131,6 +140,27 @@ class GameServer:
 
     async def _detach(self, ws):
         """连接断开：只解除观看关系。进行中的对局保留，等重连或由离席规则收尾。"""
+        code = self.rooms.membership.get(ws)
+        room = self.rooms.rooms.get(code)
+        if room is not None and room.host is ws:
+            await self._close_multiplayer_room(room, '房主断线，房间已关闭')
+            return
+        binding = self.multiplayer.pop(ws, None)
+        if binding and room is not None:
+            game = self.multiplayer_games.get(room.code)
+            session = next((s for s in game['sessions'].values() if s['connection'] is ws), None) if game else None
+            if session is not None:
+                game['controllers'].pop(ws, None)
+                self.rooms.membership.pop(ws, None)
+                session['connection'] = None
+                session['seat'].connection = None
+                binding[0].set_multiplayer_offline(binding[1], True)
+                session['timer'] = asyncio.create_task(self._expire_multiplayer_seat(session))
+                await self._multiplayer_notice(game, f"{session['seat'].name}断线，已由规则 AI 托管；5 分钟内可重连。")
+                return
+        room = self.rooms.leave(ws)
+        if room is not None:
+            await self._broadcast_room(room)
         gid = self.ws_map.pop(ws, None)
         if gid is None or self.viewers.get(gid) is not ws:
             return
@@ -200,6 +230,9 @@ class GameServer:
 
     async def dispatch(self, ws, data):
         message_type = data.get("type", "")
+        if ws in self.multiplayer and message_type not in (INBOUND.PLAYER_ACTION, INBOUND.CHAT, INBOUND.PING):
+            await self.send_error(ws, '联机对局中暂不支持此操作')
+            return
         handlers = {
             INBOUND.CREATE_GAME: lambda: self.do_create(ws, data.get("config", {})),
             INBOUND.RESUME_GAME: lambda: self.do_resume(ws, data),
@@ -213,6 +246,12 @@ class GameServer:
             INBOUND.POST_DEATH_ACTION: lambda: self.do_post_death_action(ws, data),
             INBOUND.SET_PAUSE: lambda: self.do_set_pause(ws, data),
             INBOUND.LEAVE_GAME: lambda: self.do_leave_game(ws, data),
+            INBOUND.ROOM_CREATE: lambda: self.do_room(ws, 'create', data),
+            INBOUND.ROOM_JOIN: lambda: self.do_room(ws, 'join', data),
+            INBOUND.ROOM_READY: lambda: self.do_room(ws, 'ready', data),
+            INBOUND.ROOM_LEAVE: lambda: self.do_room(ws, 'leave', data),
+            INBOUND.ROOM_START: lambda: self.do_room(ws, 'start', data),
+            INBOUND.ROOM_RESUME: lambda: self.do_room(ws, 'resume', data),
             INBOUND.PING: lambda: self.send(ws, {"type": OUTBOUND.PONG}),
             INBOUND.SERVER_INFO: lambda: self.send(
                 ws, {"type": OUTBOUND.SERVER_INFO, **MainEngine.server_info()}
@@ -223,6 +262,196 @@ class GameServer:
             await handler()
         else:
             await self.send_error(ws, f"未知消息类型: {message_type}")
+
+    async def _broadcast_room(self, room):
+        for seat in list(room.seats):
+            if seat.connection is None:
+                continue
+            await self.send(seat.connection, {'type': OUTBOUND.ROOM_STATE,
+                                             'room': self.rooms.snapshot(room, seat.connection)})
+
+    async def do_room(self, ws, operation, data):
+        try:
+            if operation in ('create', 'join') and ws in self.ws_map:
+                raise ValueError('请先离开当前对局')
+            if operation == 'create':
+                room = self.rooms.create(ws, data.get('name'))
+            elif operation == 'join':
+                room = self.rooms.join(ws, data.get('code'), data.get('name'))
+            elif operation == 'ready':
+                room = self.rooms.ready(ws, data.get('ready'))
+            elif operation == 'start':
+                room = self.rooms._room_for(ws)
+                if room.host is not ws or room.started or any(not s.ready for s in room.seats if s.connection is not ws):
+                    raise ValueError('只有房主可以开局，其他玩家须先准备')
+                engine, controllers = create_table(room)
+                self.rooms.start(ws)
+                game = {'room': room, 'engine': engine, 'controllers': controllers, 'sessions': {}}
+                self.multiplayer_games[room.code] = game
+                for connection, pid in controllers.items():
+                    self.multiplayer[connection] = (engine, pid)
+                    if connection is not room.host:
+                        token = secrets.token_urlsafe(32)
+                        seat = next(s for s in room.seats if s.connection is connection)
+                        session = {'token': token, 'game': game, 'seat': seat, 'player_id': pid,
+                                   'connection': connection, 'timer': None}
+                        game['sessions'][token] = session
+                        self.multiplayer_sessions[token] = session
+                for event in ENGINE_EVENTS + (ENGINE_EVENT.CARD_ANIMATION,):
+                    engine.on(event, self._multiplayer_forward(engine, controllers, event))
+                for connection, pid in controllers.items():
+                    session = next((s for s in game['sessions'].values() if s['connection'] is connection), None)
+                    await self.send(connection, {'type': OUTBOUND.ROOM_GAME_STARTED,
+                                                 'game_id': engine.game_id, 'player_id': pid,
+                                                 'resume_token': session['token'] if session else None})
+                self.multiplayer_tasks[room.code] = asyncio.create_task(
+                    self._run_multiplayer(room, engine, controllers))
+                return
+            elif operation == 'resume':
+                await self._resume_multiplayer(ws, data.get('token'))
+                return
+            elif operation == 'leave':
+                if ws not in self.rooms.membership:
+                    raise ValueError('尚未加入房间')
+                room = self.rooms.leave(ws)
+                await self.send(ws, {'type': OUTBOUND.ROOM_LEFT})
+            else:
+                raise ValueError('未知房间操作')
+            if room is not None:
+                await self._broadcast_room(room)
+        except ValueError as exc:
+            if operation == 'resume':
+                await self.send(ws, {'type': OUTBOUND.RESUME_FAILED, 'message': str(exc)})
+            else:
+                await self.send_error(ws, str(exc))
+
+    async def _multiplayer_notice(self, game, message):
+        for connection in list(game['controllers']):
+            if connection in self.multiplayer:
+                await self.send(connection, {'type': OUTBOUND.EVENT_NOTIFICATION, 'message': message})
+
+    async def _close_multiplayer_room(self, room, reason):
+        game = self.multiplayer_games.get(room.code)
+        connected = self.rooms.close(room)
+        if game:
+            for session in game['sessions'].values():
+                self.multiplayer_sessions.pop(session['token'], None)
+                if session['timer']:
+                    session['timer'].cancel()
+            await game['engine'].request_end_game(reason)
+        for connection in connected:
+            self.multiplayer.pop(connection, None)
+            await self.send(connection, {'type': OUTBOUND.ROOM_CLOSED, 'message': reason})
+
+    async def _expire_multiplayer_seat(self, session):
+        try:
+            await asyncio.sleep(self.DISCONNECT_GRACE)
+        except asyncio.CancelledError:
+            return
+        game = session['game']
+        if session['connection'] is not None or self.multiplayer_sessions.get(session['token']) is not session:
+            return
+        self.multiplayer_sessions.pop(session['token'], None)
+        game['sessions'].pop(session['token'], None)
+        room, engine = game['room'], game['engine']
+        if session['seat'] in room.seats:
+            room.seats.remove(session['seat'])
+        player = next((p for p in engine.game_state.players if p.id == session['player_id']), None)
+        if player is not None:
+            player.is_ai = True
+            player.ai_config = {}
+        await self._multiplayer_notice(game, f"{session['seat'].name}离线超过 5 分钟，已退出房间，角色继续由规则 AI 托管。")
+        await engine.emit(ENGINE_EVENT.STATE_CHANGED, state=engine.serialize(viewer_id=None))
+
+    async def _resume_multiplayer(self, ws, token):
+        if not isinstance(token, str) or len(token) > 128 or ws in self.rooms.membership or ws in self.ws_map:
+            raise ValueError('无法接回该席位')
+        session = self.multiplayer_sessions.get(token)
+        if session is None:
+            raise ValueError('席位不可接回或已过期')
+        game, room = session['game'], session['game']['room']
+        engine, pid = game['engine'], session['player_id']
+        if not room.started or engine.game_aborted or engine.game_state.game_over or room.code not in self.rooms.rooms:
+            raise ValueError('对局已结束')
+        if session['timer']:
+            session['timer'].cancel()
+            session['timer'] = None
+        previous = session['connection']
+        if previous is not None:
+            # A reconnect can reach us before the old socket's close event.
+            # The private seat token authenticates replacement of that socket.
+            self.multiplayer.pop(previous, None)
+            self.rooms.membership.pop(previous, None)
+            game['controllers'].pop(previous, None)
+        session['connection'] = ws
+        session['seat'].connection = ws
+        self.rooms.membership[ws] = room.code
+        game['controllers'][ws] = pid
+        self.multiplayer[ws] = (engine, pid)
+        engine.set_multiplayer_offline(pid, False)
+        if previous is not None and callable(getattr(previous, 'close', None)):
+            try:
+                await previous.close(code=1000, reason='seat reconnected')
+            except Exception:
+                logging.getLogger(__name__).info('关闭旧联机连接失败')
+        await self.send(ws, {'type': OUTBOUND.ROOM_RESUMED, 'game_id': engine.game_id, 'player_id': pid})
+        await self.send(ws, {'type': OUTBOUND.GAME_STATE, 'state': engine.serialize(viewer_id=pid)})
+        for prompt in engine.pending_prompts(viewer_id=pid):
+            payload = prompt['payload']
+            request_id = payload.get('request_id')
+            if request_id:
+                future = engine._pending_requests.get(request_id)
+                if future is None or future.done():
+                    continue
+            elif engine._player_event is None or engine._player_event.is_set():
+                continue
+            await self.send(ws, {'type': ENGINE_EVENT_MAP.get(prompt['event'], prompt['event']), **payload})
+        await self._multiplayer_notice(game, f"{session['seat'].name}已重新连接。")
+
+    def _multiplayer_forward(self, engine, controllers, event):
+        async def forward(**data):
+            for connection, pid in list(controllers.items()):
+                if self.multiplayer.get(connection) != (engine, pid):
+                    continue
+                message = project_event(engine, pid, event, data)
+                if message is not None:
+                    await self.send(connection, message)
+        return forward
+
+    async def _run_multiplayer(self, room, engine, controllers):
+        try:
+            await engine.run()
+            for connection, pid in list(controllers.items()):
+                if self.multiplayer.get(connection) == (engine, pid):
+                    player = next(p for p in engine.game_state.players if p.id == pid)
+                    winner = engine.game_state.winner
+                    won = winner == player.identity or (winner == 'lord' and player.identity == 'loyalist')
+                    await self.send(connection, {'type': OUTBOUND.GAME_END,
+                                                 'winner': winner, 'player_won': won,
+                                                 'player_identity': player.identity,
+                                                 'state': engine.serialize(viewer_id=pid)})
+        except Exception as exc:
+            logging.getLogger(__name__).exception('联机引擎异常: %s', type(exc).__name__)
+            for connection, pid in list(controllers.items()):
+                if self.multiplayer.get(connection) == (engine, pid):
+                    await self.send_error(connection, '联机对局异常结束', fatal=True)
+        finally:
+            for connection, pid in list(controllers.items()):
+                if self.multiplayer.get(connection) == (engine, pid):
+                    self.multiplayer.pop(connection, None)
+            self.multiplayer_tasks.pop(room.code, None)
+            game = self.multiplayer_games.pop(room.code, None)
+            if game:
+                for session in game['sessions'].values():
+                    self.multiplayer_sessions.pop(session['token'], None)
+                    if session['timer']:
+                        session['timer'].cancel()
+                room.seats = [seat for seat in room.seats if seat.connection is not None]
+            room.started = False
+            for seat in room.seats:
+                seat.ready = False
+            if room.code in self.rooms.rooms:
+                await self._broadcast_room(room)
 
     def engine_for(self, ws):
         gid = self.ws_map.get(ws)
@@ -256,6 +485,9 @@ class GameServer:
                 logging.getLogger(__name__).error("结束旧对局失败: %s", exc)
 
     async def do_create(self, ws, raw_config):
+        if ws in self.rooms.membership:
+            await self.send_error(ws, "请先离开房间")
+            return
         old_gid = self.ws_map.get(ws)
         if old_gid and old_gid in self.tasks and not self.tasks[old_gid].done():
             await self.send_error(ws, "当前连接已有正在运行的游戏")
@@ -317,6 +549,9 @@ class GameServer:
 
     async def do_resume(self, ws, data):
         """重连：校验档案后把新连接设为观看者，补发状态快照和仍在等待的提示。"""
+        if ws in self.rooms.membership:
+            await self.send_error(ws, "请先离开房间")
+            return
         gid = str(data.get("game_id") or "")
         try:
             profile_id = validate_profile_id(data.get("profile_id"))
@@ -431,6 +666,13 @@ class GameServer:
                 self._drop_game(gid)
 
     async def do_action(self, ws, data):
+        binding = self.multiplayer.get(ws)
+        if binding is not None:
+            engine, player_id = binding
+            receipt = engine.submit_action(data.get('action', {}), data.get('target_ids', []), player_id=player_id)
+            if receipt is not None:
+                await self.send(ws, {'type': OUTBOUND.ACTION_RESULT, **receipt})
+            return
         engine = self.controller_engine_for(ws)
         if not engine:
             await self.send_error(ws, "当前连接没有可操作的玩家座位")
@@ -442,6 +684,14 @@ class GameServer:
     async def do_chat(self, ws, data):
         message = str(data.get("message", "")).strip()[:200]
         if not message:
+            return
+        binding = self.multiplayer.get(ws)
+        if binding is not None:
+            engine, player_id = binding
+            if engine.paused:
+                await self.send_error(ws, '暂停中不能发言')
+                return
+            await engine.submit_chat(player_id, message)
             return
         engine = self.engine_for(ws)
         human = engine.human_player() if engine else None
@@ -1362,7 +1612,21 @@ class CustomHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"success": False, "message": str(error),
                                       "trial": error_trial(error)})
             return
-        if request_path == "/api/heroes/import":
+        if request_path == "/api/heroes/preview-noname":
+            try:
+                from game_engine.noname_import import MAX_ZIP, preview_noname_zip
+                length = int(self.headers.get("Content-Length") or 0)
+                if length <= 0 or length > MAX_ZIP:
+                    raise ValueError("ZIP 必须在 1 字节至 5 MB 内")
+                result = preview_noname_zip(self.rfile.read(length))
+                self._send_json(200, {"success": True, **result})
+            except ValueError as exc:
+                self._send_json(400, {"success": False, "message": str(exc)})
+            except Exception as exc:
+                logging.getLogger(__name__).warning("扩展预览失败: %s", type(exc).__name__)
+                self._send_json(400, {"success": False, "message": "无法读取扩展 ZIP"})
+            return
+        if request_path in ("/api/heroes/import", "/api/heroes/import-batch"):
             try:
                 length = int(self.headers.get("Content-Length") or 0)
                 if length <= 0 or length > MAX_IMPORT_BYTES:
@@ -1370,7 +1634,9 @@ class CustomHandler(SimpleHTTPRequestHandler):
                 body = json.loads(self.rfile.read(length))
                 if not isinstance(body, dict):
                     raise HeroImportError("请求体必须是 JSON 对象")
-                result = HeroPackageStore(BASE_DIR).import_hero(body.get("package"), body.get("hero"))
+                store = HeroPackageStore(BASE_DIR)
+                result = (store.import_heroes(body.get("package"), body.get("heroes"))
+                          if request_path.endswith("import-batch") else store.import_hero(body.get("package"), body.get("hero")))
                 self._send_json(200, {"success": True, **result})
             except (json.JSONDecodeError, UnicodeDecodeError):
                 self._send_json(400, {"success": False, "message": "请求体不是合法JSON"})
@@ -1442,7 +1708,10 @@ class CustomHandler(SimpleHTTPRequestHandler):
             prompt = (
                 "将下面的三国杀武将文字转换为单个 JSON 对象。只输出 JSON，不要代码围栏。"
                 "字段为 id,name,faction,title,max_hp,image,skills,worldbook。每个 skill 使用 name,description,"
-                "implementation_status=data_only；不要生成 DSL，不要声称规则已实现。image 可留空。\n原文：\n" + source
+                "implementation_status=data_only；不要生成 DSL，不要声称规则已实现。"
+                "id 必须以 custom_ 开头，只含小写英文字母、数字或下划线，长度不超过48；"
+                "faction 只能是魏、蜀、吴、群之一，sex 为 male 或 female，max_hp 为1到8的整数，skills 最多12项。"
+                "worldbook 必须是对象或省略，image 留空。\n原文：\n" + source
             )
             gateway = AIGateway()
             content = asyncio.run(gateway.call_ai(
@@ -1456,8 +1725,15 @@ class CustomHandler(SimpleHTTPRequestHandler):
             result = json.loads(cleaned)
             if not isinstance(result, dict):
                 raise ValueError("模型返回内容不是武将JSON对象")
+            skills = result.get("skills", [])
+            if not isinstance(skills, list) or any(not isinstance(skill, dict) for skill in skills):
+                raise ValueError("模型返回的技能格式无效")
+            for skill in skills:
+                skill["implementation_status"] = "data_only"
+                skill.pop("dsl", None)
+            HeroPackageStore(BASE_DIR)._validate_hero(result)
             self._send_json(200, {"success": True, "hero": result})
-        except (ValueError, json.JSONDecodeError) as exc:
+        except (ValueError, HeroImportError, json.JSONDecodeError) as exc:
             self._send_json(400, {"success": False, "message": str(exc)[:300]})
         except Exception as exc:
             logging.getLogger(__name__).warning("AI武将转换失败: %s", type(exc).__name__)

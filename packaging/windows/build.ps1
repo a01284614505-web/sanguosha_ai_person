@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$OutputDir)
+param([Parameter(Mandatory=$true)][string]$OutputDir, [switch]$WorkingTreeAssets)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $OutputDir = [System.IO.Path]::GetFullPath($OutputDir)
@@ -15,6 +15,18 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not stage bundled assets.' }
     tar -xf $archive -C $seed
     if ($LASTEXITCODE -ne 0) { throw 'Could not unpack bundled assets.' }
+    if ($WorkingTreeAssets) {
+        # Only overlay tracked, changed files already present in the staged asset tree.
+        $changed = git diff HEAD --name-only -- frontend game_engine
+        if ($LASTEXITCODE -ne 0) { throw 'Could not list changed assets.' }
+        foreach ($relative in $changed) {
+            $staged = Join-Path $seed $relative
+            $working = Join-Path $repo $relative
+            if ((Test-Path -LiteralPath $staged -PathType Leaf) -and (Test-Path -LiteralPath $working -PathType Leaf)) {
+                Copy-Item -LiteralPath $working -Destination $staged -Force
+            }
+        }
+    }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../android/app/src/main/launcher-icon-source.png') -Destination (Join-Path $seed 'frontend/assets/favicon.png') -Force
 
     $flags = @('--icon', (Join-Path $PSScriptRoot 'SanguoshaTavern.ico'), '--noconfirm', '--clean', '--onedir', '--console', '--noupx', '--name', 'SanguoshaTavern', '--paths', $repo,

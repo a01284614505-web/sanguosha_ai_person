@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """界限突破群雄6将13技能运行实现。"""
 
-from itertools import combinations
+from itertools import combinations, permutations
 
 from . import card_flow
 from .game_stats import record_stat
@@ -67,11 +67,15 @@ class QunSkillHandler(FactionSkillHandler):
 
         if self.has(player, "离间") and player.hand and not once_per_turn(player, "离间"):
             males = [p for p in others if is_male(p)]
-            for first, second in list(combinations(males, 2))[:12]:
-                if self.manager.target_error(first, second, "决斗"):
-                    continue
-                for index in range(min(len(player.hand), 3)):
-                    actions.append(self._action("离间", "duel_pair", [index], text=f"令{first.name}对{second.name}决斗", fixed_targets=[first.id, second.id]))
+            pairs = [[first.id, second.id] for first, second in permutations(males, 2)
+                     if not self.manager.target_error(first, second, "决斗")]
+            if pairs:
+                for index in range(len(player.hand)):
+                    action = self._action("离间", "duel_pair", [index],
+                                          sorted({pid for pair in pairs for pid in pair}),
+                                          "依次选择决斗使用者和目标")
+                    action.update(target_count=2, valid_target_pairs=pairs)
+                    actions.append(action)
 
         if self.has(player, "势斩") and ensure_flags(player).get("shizhan_count", 0) < 2:
             valid = [p.id for p in others]
@@ -112,12 +116,11 @@ class QunSkillHandler(FactionSkillHandler):
             return True
 
         if name == "离间" and variant == "duel_pair" and indices:
-            fixed = action.get("fixed_target_ids") or []
-            if len(fixed) != 2 or not 0 <= indices[0] < len(player.hand):
+            if len(targets) != 2 or not 0 <= indices[0] < len(player.hand):
                 return False
-            first = next((p for p in self.state.players if p.id == fixed[0] and p.alive), None)
-            second = next((p for p in self.state.players if p.id == fixed[1] and p.alive), None)
-            if not first or not second or not is_male(first) or not is_male(second):
+            first, second = targets
+            if (not first.alive or not second.alive or first is second or player in targets
+                    or not is_male(first) or not is_male(second)):
                 return False
             if self.manager.target_error(first, second, "决斗"):
                 return False

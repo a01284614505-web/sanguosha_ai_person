@@ -164,6 +164,10 @@ class MainEngine:
         self._trustee_degrade_reason = None
         self._trustee_generation = 0
         self._waiting_for_action = False
+        # Multiplayer keeps controller state per seat; it must never enable the
+        # legacy single-human trustee flag for every player at the table.
+        self.multiplayer_mode = False
+        self.multiplayer_offline = set()
         # 暂停（对局中暂停 / 离开暂停）：闸门事件置位 = 运行中。暂停期间不发新请求、不推进回合、
         # 不发起新的模型决策，真人请求的倒计时冻结。暂停期限（15 分钟）由服务器计时。
         self._paused = False
@@ -923,6 +927,17 @@ class MainEngine:
             if self.game_aborted:
                 break
             actions = self.get_available_actions(player)
+            if self.multiplayer_mode and player.id in self.multiplayer_offline:
+                actions = self._after_unanswered_invitation(player, actions)
+                decision = self.ai_decision.simple_ai_decision(player, actions)
+                action = decision.get('action') or {'type': 'end_phase'}
+                if action.get('type') == 'end_phase':
+                    break
+                ok = await self.execute_action(player, action, decision.get('target_ids') or [])
+                await self.emit(ENGINE_EVENT.STATE_CHANGED, state=self.serialize(viewer_id=None))
+                if not ok:
+                    break
+                continue
             if self._trustee_active:
                 actions = self._after_unanswered_invitation(player, actions)
                 generation = self._trustee_generation
@@ -1256,6 +1271,8 @@ class MainEngine:
             await self._wait_human(asyncio.ensure_future(self._player_event.wait()),
                                    self.human_action_timeout)
         except asyncio.TimeoutError:
+            if self.multiplayer_mode:
+                return {"action": {"type": "end_phase"}, "target_ids": []}
             self.set_trustee(True, source="rules")
             return {"action": {"type": "trustee"}, "target_ids": []}
         return self._player_input or {"action": {"type": "end_phase"}, "target_ids": []}
@@ -1499,6 +1516,12 @@ class MainEngine:
             return {"bool": False}
         request_id = self._next_request_id()
         request = self._prepare_request(player, request, request_id)
+        if self.multiplayer_mode and player.id in self.multiplayer_offline:
+            index = self.ai_decision.simple_response_decision(player, self._response_decision_view(request))
+            result = resolver(player, request, index)
+            self._record_response_outcome(player, request, result)
+            await self._emit_selection_result(player, request, self._response_resolution_status(player, request, index, result))
+            return result
         trustee_request = self._trustee_active and player is self.human_player()
         generation = self._trustee_generation
         if player.is_ai or trustee_request:
@@ -1828,6 +1851,8 @@ class MainEngine:
     async def _trustee_choose_choice(self, player: Player, request: Dict):
         if self._abort_reason:
             return []
+        if self.multiplayer_mode:
+            return self.ai_decision.simple_choice_decision(player, self._mask_hidden_candidates(request))
         if not self._trustee_active:
             self.set_trustee(True, source="rules")
         indices = await self._ai_choose_choice(player, request)
@@ -1919,7 +1944,10 @@ class MainEngine:
         request = self._prepare_request(player, request, request_id)
         trustee_request = self._trustee_active and player is self.human_player()
         generation = self._trustee_generation
-        if player.is_ai or trustee_request:
+        if self.multiplayer_mode and player.id in self.multiplayer_offline:
+            raw = self.ai_decision.simple_choice_decision(player, self._mask_hidden_candidates(request))
+            input_status = "accepted"
+        elif player.is_ai or trustee_request:
             raw = await self._ai_choose_choice(player, request)
             if trustee_request and generation != self._trustee_generation:
                 if self._trustee_active:
@@ -2430,6 +2458,8 @@ class MainEngine:
         """Resolve a timed out response through the configured takeover source."""
         if self._abort_reason:
             return None
+        if self.multiplayer_mode:
+            return self.ai_decision.simple_response_decision(player, self._response_decision_view(request))
         if not self._trustee_active:
             self.set_trustee(True, source="rules")
         index = await self._ai_choose_option(player, request)
@@ -2439,6 +2469,34 @@ class MainEngine:
             label = self._option_label(options[index])
         await self.log_event(f"[托管] 已代为决策：{label}", trustee=True, player_id=player.id)
         return index
+
+    def set_multiplayer_offline(self, player_id, offline):
+        """Toggle one remote seat; wake only that seat's current prompt."""
+        if not self.multiplayer_mode:
+            raise ValueError('不是多人对局')
+        if offline:
+            self.multiplayer_offline.add(player_id)
+            for request_id, request in list(self._pending_request_specs.items()):
+                future = self._pending_requests.get(request_id)
+                if request.get('player_id') == player_id and future is not None and not future.done():
+                    future.set_result({'trustee': True})
+            if (self._waiting_for_action and self.game_state.current_player is not None
+                    and self.game_state.current_player.id == player_id
+                    and self._player_event is not None and not self._player_event.is_set()):
+                self._player_input = {'action': {'type': 'trustee'}, 'target_ids': []}
+                self._player_event.set()
+            other_pending = any(
+                request.get('player_id') != player_id
+                and (future := self._pending_requests.get(request_id)) is not None
+                and not future.done()
+                for request_id, request in self._pending_request_specs.items()
+            )
+            other_turn = (self._waiting_for_action and self.game_state.current_player is not None
+                          and self.game_state.current_player.id != player_id)
+            if not other_pending and not other_turn:
+                self._human_idle_since = None
+        else:
+            self.multiplayer_offline.discard(player_id)
 
     async def _check_idle_timeout(self) -> bool:
         """看门狗单次检查。返回 True 表示已因离席收摊。"""
@@ -2721,12 +2779,14 @@ class MainEngine:
                     return False
                 valid_targets = legal.get("valid_targets", [])
                 if legal.get("requires_target"):
-                    if len(target_ids) != 1 or target_ids[0] not in valid_targets:
+                    if (target_ids not in legal.get("valid_target_pairs", []) if legal.get("target_count") == 2
+                            else len(target_ids) != 1 or target_ids[0] not in valid_targets):
                         logger.info("  ❌ 技能目标非法")
                         return False
                 else:
                     target_ids = []
-                targets = [p for p in self.game_state.players if p.id in target_ids]
+                players_by_id = {p.id: p for p in self.game_state.players}
+                targets = [players_by_id[pid] for pid in target_ids]
                 if legal.get("skill_name") == "木牛流马" and legal.get("variant") == "store":
                     return await self.card_system.store_muniu(player, legal["card_indices"][0])
                 if legal.get("skill_name") == "丈八蛇矛" and legal.get("variant") == "as_sha":

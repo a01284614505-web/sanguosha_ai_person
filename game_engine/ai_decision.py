@@ -755,7 +755,10 @@ class AIDecision:
             if action.get("description"):
                 text += f"，效果={action.get('description')}"
             if action.get("requires_target"):
-                text += f"，合法目标={targets(action.get('valid_targets', []))}"
+                if action.get("target_count") == 2:
+                    text += f"，合法目标对={'; '.join(targets(pair) for pair in action.get('valid_target_pairs', []))}"
+                else:
+                    text += f"，合法目标={targets(action.get('valid_targets', []))}"
             return text
         if action_type == "end_phase":
             return "结束出牌阶段"
