@@ -2721,12 +2721,14 @@ class MainEngine:
                     return False
                 valid_targets = legal.get("valid_targets", [])
                 if legal.get("requires_target"):
-                    if len(target_ids) != 1 or target_ids[0] not in valid_targets:
+                    if (target_ids not in legal.get("valid_target_pairs", []) if legal.get("target_count") == 2
+                            else len(target_ids) != 1 or target_ids[0] not in valid_targets):
                         logger.info("  ❌ 技能目标非法")
                         return False
                 else:
                     target_ids = []
-                targets = [p for p in self.game_state.players if p.id in target_ids]
+                players_by_id = {p.id: p for p in self.game_state.players}
+                targets = [players_by_id[pid] for pid in target_ids]
                 if legal.get("skill_name") == "木牛流马" and legal.get("variant") == "store":
                     return await self.card_system.store_muniu(player, legal["card_indices"][0])
                 if legal.get("skill_name") == "丈八蛇矛" and legal.get("variant") == "as_sha":

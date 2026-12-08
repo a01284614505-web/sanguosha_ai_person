@@ -218,6 +218,32 @@ class HeroPackageStore:
             return {"package": {"id": row["id"], "name": row["name"], "version": row["version"], "enabled": row["enabled"]},
                     "hero": normalized}
 
+    def import_heroes(self, package, heroes):
+        """Validate a batch against the entire store before one atomic commit."""
+        if not isinstance(package, dict) or not isinstance(heroes, list) or not 1 <= len(heroes) <= 100:
+            raise HeroImportError("需要 1..100 个武将和包信息")
+        package_id = str(package.get("id") or "").strip()
+        name = str(package.get("name") or "").strip()
+        version = str(package.get("version") or "1.0")
+        if not PACKAGE_ID.fullmatch(package_id): raise HeroImportError("package.id 格式无效")
+        if not name or len(name) > 80 or len(version) > 32: raise HeroImportError("包名称或版本无效")
+        normalized = [self._validate_hero(hero) for hero in heroes]
+        with self.lock:
+            data = self._read_current()
+            row = next((p for p in data["packages"] if p["id"] == package_id), None)
+            if row is None:
+                row = {"id": package_id, "name": name, "version": version, "enabled": False, "heroes": []}
+                data["packages"].append(row)
+            elif (row["name"], row["version"]) != (name, version):
+                raise HeroImportError("同一 package.id 的 name/version 不可修改")
+            for hero in normalized:
+                hero["package_id"] = package_id
+                row["heroes"].append(hero)
+            self._validate_document(data)
+            _atomic_write(self.path, data)
+            return {"package": {"id": row["id"], "name": row["name"], "version": row["version"], "enabled": row["enabled"]},
+                    "heroes": normalized}
+
     def set_enabled(self, package_id, enabled):
         if not PACKAGE_ID.fullmatch(str(package_id or "")) or type(enabled) is not bool:
             raise HeroImportError("package id 或 enabled 无效")
@@ -236,10 +262,12 @@ class HeroPackageStore:
         name = str(raw.get("name") or "").strip()
         faction = raw.get("faction")
         hp = raw.get("max_hp")
+        sex = raw.get("sex")
         if not HERO_ID.fullmatch(hero_id): raise HeroImportError("hero.id 格式无效")
         if not name or len(name) > 80: raise HeroImportError("hero.name 必须为 1..80 字符")
         if not isinstance(faction, str) or faction not in FACTIONS: raise HeroImportError("hero.faction 无效")
         if type(hp) is not int or not 1 <= hp <= 8: raise HeroImportError("hero.max_hp 必须为 1..8 整数")
+        if sex is not None and sex not in ("male", "female"): raise HeroImportError("hero.sex 必须为 male 或 female")
         skills = raw.get("skills", [])
         if not isinstance(skills, list) or len(skills) > 12: raise HeroImportError("hero.skills 必须是最多12项的数组")
         seen = set(); normalized_skills = []
@@ -276,7 +304,10 @@ class HeroPackageStore:
             raise HeroImportError("worldbook 文本过长")
         if any(not isinstance(wb[k], list) or len(wb[k]) > 20 or any(not isinstance(x, str) or len(x) > 300 for x in wb[k]) for k in ("combos", "counters")):
             raise HeroImportError("worldbook combos/counters 必须是有限字符串数组")
-        return {"id": hero_id, "name": name, "faction": faction, "max_hp": hp,
+        result = {"id": hero_id, "name": name, "faction": faction, "max_hp": hp,
                 "title": str(raw.get("title") or "")[:100], "code": str(raw.get("code") or "")[:40],
                 "image": image or "", "skills": normalized_skills, "worldbook": wb,
                 "package_id": ""}
+        if sex is not None:
+            result["sex"] = sex
+        return result

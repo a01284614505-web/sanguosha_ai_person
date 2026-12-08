@@ -1362,7 +1362,21 @@ class CustomHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"success": False, "message": str(error),
                                       "trial": error_trial(error)})
             return
-        if request_path == "/api/heroes/import":
+        if request_path == "/api/heroes/preview-noname":
+            try:
+                from game_engine.noname_import import MAX_ZIP, preview_noname_zip
+                length = int(self.headers.get("Content-Length") or 0)
+                if length <= 0 or length > MAX_ZIP:
+                    raise ValueError("ZIP 必须在 1 字节至 5 MB 内")
+                result = preview_noname_zip(self.rfile.read(length))
+                self._send_json(200, {"success": True, **result})
+            except ValueError as exc:
+                self._send_json(400, {"success": False, "message": str(exc)})
+            except Exception as exc:
+                logging.getLogger(__name__).warning("扩展预览失败: %s", type(exc).__name__)
+                self._send_json(400, {"success": False, "message": "无法读取扩展 ZIP"})
+            return
+        if request_path in ("/api/heroes/import", "/api/heroes/import-batch"):
             try:
                 length = int(self.headers.get("Content-Length") or 0)
                 if length <= 0 or length > MAX_IMPORT_BYTES:
@@ -1370,7 +1384,9 @@ class CustomHandler(SimpleHTTPRequestHandler):
                 body = json.loads(self.rfile.read(length))
                 if not isinstance(body, dict):
                     raise HeroImportError("请求体必须是 JSON 对象")
-                result = HeroPackageStore(BASE_DIR).import_hero(body.get("package"), body.get("hero"))
+                store = HeroPackageStore(BASE_DIR)
+                result = (store.import_heroes(body.get("package"), body.get("heroes"))
+                          if request_path.endswith("import-batch") else store.import_hero(body.get("package"), body.get("hero")))
                 self._send_json(200, {"success": True, **result})
             except (json.JSONDecodeError, UnicodeDecodeError):
                 self._send_json(400, {"success": False, "message": "请求体不是合法JSON"})
@@ -1442,7 +1458,10 @@ class CustomHandler(SimpleHTTPRequestHandler):
             prompt = (
                 "将下面的三国杀武将文字转换为单个 JSON 对象。只输出 JSON，不要代码围栏。"
                 "字段为 id,name,faction,title,max_hp,image,skills,worldbook。每个 skill 使用 name,description,"
-                "implementation_status=data_only；不要生成 DSL，不要声称规则已实现。image 可留空。\n原文：\n" + source
+                "implementation_status=data_only；不要生成 DSL，不要声称规则已实现。"
+                "id 必须以 custom_ 开头，只含小写英文字母、数字或下划线，长度不超过48；"
+                "faction 只能是魏、蜀、吴、群之一，sex 为 male 或 female，max_hp 为1到8的整数，skills 最多12项。"
+                "worldbook 必须是对象或省略，image 留空。\n原文：\n" + source
             )
             gateway = AIGateway()
             content = asyncio.run(gateway.call_ai(
@@ -1456,8 +1475,15 @@ class CustomHandler(SimpleHTTPRequestHandler):
             result = json.loads(cleaned)
             if not isinstance(result, dict):
                 raise ValueError("模型返回内容不是武将JSON对象")
+            skills = result.get("skills", [])
+            if not isinstance(skills, list) or any(not isinstance(skill, dict) for skill in skills):
+                raise ValueError("模型返回的技能格式无效")
+            for skill in skills:
+                skill["implementation_status"] = "data_only"
+                skill.pop("dsl", None)
+            HeroPackageStore(BASE_DIR)._validate_hero(result)
             self._send_json(200, {"success": True, "hero": result})
-        except (ValueError, json.JSONDecodeError) as exc:
+        except (ValueError, HeroImportError, json.JSONDecodeError) as exc:
             self._send_json(400, {"success": False, "message": str(exc)[:300]})
         except Exception as exc:
             logging.getLogger(__name__).warning("AI武将转换失败: %s", type(exc).__name__)

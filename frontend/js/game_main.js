@@ -140,6 +140,7 @@
         if (Array.isArray(G.sel.action.valid_target_groups)) {
             return Math.max(1, ...G.sel.action.valid_target_groups.map(group => group.length));
         }
+        if (G.sel.action.target_count === 2) return 2;
         if (G.sel.kind === 'skill') return 1;
         const rule = (G.hand[G.sel.index] || {}).target_rule || {};
         return Math.max(1, Number(rule.max) || 1);
@@ -764,6 +765,9 @@
             return name + '：' + need + '（已选 ' + G.sel.cards.length + ' 张）';
         }
         const desc = G.sel.action.description ? '<br><small class="muted">' + esc(G.sel.action.description) + '</small>' : '';
+        if (G.sel.action.requires_target && G.sel.action.target_count === 2 && !selectionReady()) {
+            return name + (G.sel.targets.length ? '：选择第二名<em>目标角色</em>' : '：选择第一名<em>目标角色</em>') + desc;
+        }
         if (G.sel.action.requires_target && !G.sel.targets.length) return name + '：选择一名<em>目标角色</em>' + desc;
         return '点击<em>确定</em>发动' + name + desc;
     }

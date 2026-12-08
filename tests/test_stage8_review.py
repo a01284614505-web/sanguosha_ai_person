@@ -135,6 +135,21 @@ def test_http_import_enable_and_read_pool(hero_http):
     assert "http_hero" in {h["id"] for h in hero_http("/api/heroes", method="GET")[1]["heroes"]}
 
 
+def test_batch_import_is_all_or_nothing(hero_http):
+    package = {"id": "batch_pack", "name": "批量包"}
+    first = {"id": "batch_a", "name": "甲", "faction": "蜀", "sex": "female", "max_hp": 4}
+    invalid = {"id": "batch_b", "name": "乙", "faction": "蜀", "max_hp": 99}
+    assert hero_http("/api/heroes/import-batch", {"package": package, "heroes": [first, invalid]})[0] == 400
+    assert hero_http("/api/heroes/import-batch", {"package": package, "heroes": [first, first]})[0] == 400
+    valid = {**invalid, "max_hp": 3}
+    status, result = hero_http("/api/heroes/import-batch", {"package": package, "heroes": [first, valid]})
+    assert status == 200 and len(result["heroes"]) == 2
+    assert hero_http("/api/hero-packages/batch_pack/enabled", {"enabled": True})[0] == 200
+    pool = hero_http("/api/heroes", method="GET")[1]["heroes"]
+    assert {"batch_a", "batch_b"} <= {hero["id"] for hero in pool}
+    assert next(hero for hero in pool if hero["id"] == "batch_a")["sex"] == "female"
+
+
 @pytest.mark.parametrize("payload", [[], {"package": {}, "hero": {}},
     {"package": {"id": "bad", "name": "坏包"},
      "hero": {"id": "bad_hero", "name": "坏将", "faction": [], "max_hp": 4}}])
@@ -158,12 +173,14 @@ def test_corrupt_current_package_store_is_reported_as_server_error(hero_http, tm
 
 def test_ai_conversion_uses_mock_gateway_without_external_calls(hero_http, monkeypatch):
     import game_server
-    gateway = AsyncMock(return_value=json.dumps({"id": "converted", "name": "转换将", "skills": []}))
+    gateway = AsyncMock(return_value=json.dumps({"id": "converted", "name": "转换将", "faction": "蜀", "max_hp": 4,
+                                                "skills": [{"name": "转换技能", "description": "描述", "implementation_status": "active"}]}))
     monkeypatch.setattr(game_server.AIGateway, "call_ai", gateway)
     status, data = hero_http("/api/heroes/convert", {
         "text": "转换将 蜀", "provider": "openai", "model": "mock", "api_key": "test-placeholder"})
     assert status == 200
     assert data["hero"]["id"] == "converted"
+    assert data["hero"]["skills"][0]["implementation_status"] == "data_only"
     gateway.assert_awaited_once()
 
 

@@ -3,7 +3,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: [codex/desktop-android-packaging]
+    branches: [codex/desktop-android-packaging, 'codex/apk-build-*']
     paths: ['.github/workflows/android-package.yml', 'packaging/android/**', 'game_server.py', 'game_engine/**', 'frontend/**', 'data/**', 'worldbook*/**', 'requirements.txt']
 permissions:
   contents: read
