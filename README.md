@@ -1,20 +1,20 @@
-# 三国杀酒馆（重磅：LLM算法已更新！）
+# 三国杀酒馆（重磅：联机玩法已开启！）
 
 想打三国杀，但凑不齐人？和规则ai玩，嫌它们不像人？填入你的key，选个武将，直接开始！席间聊天功能：体验边玩边和ai聊天的乐趣！（仅支持LLM模式）
 
 （对游玩体验有疑虑？使用规则ai开始。注意：请在设置页中修改出牌时间，否则会因规则ai速度问题影响体验）
 
-这是非官方个人项目。当前可玩单人五人身份局；联机处于源码实验阶段，使用限制见下文。
+这是非官方个人项目。当前已升级五人局联机，尚处于源码实验阶段，使用限制见下文。
 
 ## 下载就能开玩（请确保您有一个浏览器，当然这是废话）
 
 | 版本 | 下载 | 怎么打开 |
 | --- | --- | --- |
-| Windows x64（最近正式包） | [下载 ZIP](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.1/SanguoshaTavern-win-x64.zip) | 完整解压，双击 `SanguoshaTavern.exe`；保留同目录文件 |
-| Android 10+（最近正式包，ARM64） | [下载 APK](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0/SanguoshaTavern-android10-arm64.apk) | 下载安装；仅支持64位 |
+| Windows x64（最新正式包） | [下载 ZIP](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.1/SanguoshaTavern-win-x64.zip) | 完整解压，双击 `SanguoshaTavern.exe`；保留同目录文件 |
+| Android 10+（最新正式包，ARM64） | [下载 APK](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.0/SanguoshaTavern-android10-arm64.apk) | 下载安装；仅支持64位 |
 | 从源码运行 | [启动命令](#从源码运行) | 用 Python 启动，再开浏览器 |
 
-两个包都内置引擎，不用另装 Python。Windows 解压后打开默认浏览器，关掉控制台会停止游戏服务；Android 正式版可与旧预览版同时安装，旧存档仍留在预览版。查看 [v0.1.1 发布说明](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.1)、[下载校验和](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.1/SHA256SUMS.txt) 或 [旧预览版](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0-preview.1)。这些正式下载包尚不包含下文的联机实验功能；本次联机测试版不作为正式发行，也没有创建新的 Release。
+两个包都内置引擎，默认使用8888端口。不用另装 Python。Windows 解压后打开默认浏览器，关掉控制台会停止游戏服务；Android 正式版可与旧预览版同时安装，旧存档仍留在预览版。查看 [v0.1.1 发布说明](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.1)、[下载校验和](https://github.com/a01284614505-web/sanguosha_ai_person/releases/download/v0.1.1/SHA256SUMS.txt) 或 [旧预览版](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0-preview.1)。这些正式下载包尚不包含下文的联机实验功能；本次联机测试版不作为正式发行，也没有创建新的 Release。
 
 ![三国杀酒馆单机正式版 · Windows / Android](docs/releases/release-cover.png)
 
@@ -65,7 +65,6 @@ Python 游戏引擎 (game_engine/)
 前端是原生 HTML、CSS 和 JavaScript；牌局状态与技能结算由服务端维护。Windows 用 PyInstaller 随 EXE 打包，Android 用 Chaquopy 内置 Python。两端复用同一份引擎和网页；安装版只监听本机，存档不会写进安装资源目录。
 
 ## 最近更新
-
 - **2026-12 · v0.1.0 正式版**：新版大厅、战报、设置和皮肤工具随 Windows 和安卓包（新版更新构建后推送）一起提供；两端换上专属应用图标。[发布说明](https://github.com/a01284614505-web/sanguosha_ai_person/releases/tag/v0.1.0)
 - **2026-12 · 网页界面修复**：电脑版大厅布局优化、统一顶栏，战报侧栏可收起；修复设置页错乱问题。
 - **2026-12 · 首个预览版与规则ai算法优化**：加入 Windows x64 与 Android 10+ 安装包；离线规则 AI 开始一起衡量「用哪张杀、打谁」，并在一血主公需要救援时比较出牌、青囊和留牌（以开发中提出的华佗残局为例）。[规则 AI 验收与复跑](RULE_AI.md)
@@ -87,7 +86,7 @@ python game_server.py
 
 ## 联机测试（源码实验）
 
-联机仅支持五人身份局，真人以外的空席由规则 AI 补齐。当前只验证过本机双浏览器的选将、发牌、聊天、单次结束出牌和断线重连；没有验证完整牌局、Android 真机或公网部署。房主断线会关闭房间；其他玩家断线后由规则 AI 临时接管，五分钟内可在原浏览器标签页重连并恢复席位，超时后退出真人席位、角色继续由规则 AI 控制。该实验功能不在上面的正式安装包中，也不能视为可安全公网使用的服务。
+联机仅支持五人身份局，真人以外的空席由规则 AI 补齐。当前只验证过本机双浏览器的选将、发牌、聊天、单次结束出牌和断线重连；完整牌局、Android 真机或公网部署未验证。房主断线会关闭房间；其他玩家断线后则由设置好的托管 AI 托管，五分钟内可在原浏览器标签页重连并恢复席位，超时后退出真人席位、角色继续由规则 AI 控制。该实验功能暂时仅支持源码本地部署，公网部署的安全性请自行考量。
 
 在安装 Python 3.11+ 的电脑上运行独立房间服务：
 
