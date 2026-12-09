@@ -1,6 +1,21 @@
 .room-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.9); overflow: auto; }
 .room-overlay[hidden] { display: none; }
-.room-card { width: min(100%, 520px); padding: 24px; display: grid; gap: 14px; }
+.room-card { box-sizing: border-box; width: min(100%, 520px); padding: 24px; display: grid; gap: 14px; margin: auto; }
 .room-card label { display: flex; gap: 12px; align-items: center; }
-.room-card input { min-width: 0; flex: 1; padding: 8px; }
+.room-card input, .room-card select { min-width: 0; flex: 1; padding: 8px; }
 .room-card p, .room-card ul { margin: 0; }
+.room-card .room-public-option { display: flex; flex-direction: row; }
+.room-card .room-public-option input { flex: none; }
+.room-public-list { list-style: none; padding: 0; display: grid; gap: 6px; max-height: 160px; overflow-y: auto; }
+.room-public-list button { text-align: left; width: 100%; }
+.room-list-heading { display: flex; align-items: center; justify-content: space-between; }
+.room-ai-settings { min-width: 0; display: grid; gap: 12px; padding: 12px; }
+.room-ai-settings[hidden], .room-ai-fields[hidden] { display: none; }
+.room-ai-fields { display: grid; gap: 12px; min-width: 0; }
+.room-ai-warning { font-size: .9em; line-height: 1.5; }
+@media (max-width: 480px) {
+    .room-overlay { padding: 8px; }
+    .room-card { padding: 16px; }
+    .room-card label { align-items: stretch; flex-direction: column; gap: 4px; }
+    .room-card button { margin-bottom: 6px; }
+}

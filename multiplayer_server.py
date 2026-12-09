@@ -15,7 +15,7 @@ from game_server import BASE_DIR, GameServer
 class RoomOnlyServer(GameServer):
     ALLOWED = {INBOUND.ROOM_CREATE, INBOUND.ROOM_JOIN, INBOUND.ROOM_READY,
                INBOUND.ROOM_LEAVE, INBOUND.ROOM_START, INBOUND.ROOM_RESUME,
-               INBOUND.PLAYER_ACTION, INBOUND.CHAT, INBOUND.PING}
+               INBOUND.PLAYER_ACTION, INBOUND.CHAT, INBOUND.PING, INBOUND.ROOM_LIST}
 
     def __init__(self):
         super().__init__()
@@ -62,9 +62,14 @@ class RoomHttp(SimpleHTTPRequestHandler):
         self.send_error(405)
 
 
+class RoomHttpServer(ThreadingHTTPServer):
+    # Several browsers load scripts and styles in parallel on initial entry.
+    request_queue_size = 128
+
+
 async def run(host, http_port, *, ready=None, stop=None):
     server = RoomOnlyServer()
-    httpd = ThreadingHTTPServer((host, http_port), RoomHttp)
+    httpd = RoomHttpServer((host, http_port), RoomHttp)
     httpd.daemon_threads = True
     thread = None
     try:

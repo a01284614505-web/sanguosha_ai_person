@@ -92,7 +92,7 @@
                     </select>
                 </div>
                 <div class="start-row">
-                    <button class="btn primary big" id="startGameBtn" type="button" disabled>开始游戏</button>
+                    <button class="btn primary big" id="startGameBtn" type="button">开始游戏</button>
                     <!-- 继续上一局（用户 10-23 定：绿色，放在开始游戏正下方；有可接回的对局时才出现） -->
                     <button class="btn big resume-btn" id="resumeGameBtn" type="button" hidden>继续上一局<small id="resumeGameNote"></small></button>
                     <p class="resume-warn" id="resumeWarn" hidden></p>
@@ -130,6 +130,16 @@
     </main>
 </div>
 
+<dialog class="sgs-dialog" id="playModeDialog" aria-labelledby="playModeTitle">
+    <div class="frame dialog-body">
+        <div class="dialog-head"><h2 id="playModeTitle">选择游戏方式</h2><button class="icon-btn" type="button" id="closePlayMode" aria-label="关闭"><span class="ic" data-icon="close"></span></button></div>
+        <div class="dialog-actions"><button class="btn primary" id="playSingle" type="button" disabled>单人游戏</button><button class="btn" id="playMultiplayer" type="button">多人游戏</button></div>
+        <p class="muted" id="singleModeStatus">正在检查本机游戏服务…</p>
+        <label class="field"><span>联机服务器地址</span><input id="roomServerAddress" type="url" placeholder="例如 http://192.168.1.2:8888" autocomplete="url"></label>
+        <p class="muted">填写自建服务器地址；留空则使用当前地址。进入后可创建或加入房间。</p><p id="roomAddressError" role="alert" hidden></p>
+    </div>
+</dialog>
+
 <dialog class="sgs-dialog" id="aiDialog" aria-labelledby="aiDialogTitle">
     <form class="frame dialog-body" id="aiForm" method="dialog">
         <div class="dialog-head">
@@ -158,10 +168,10 @@
     </form>
 </dialog>
 
-<script src="js/protocol.js?v=20261018c"></script>
+<script src="js/protocol.js?v=20261209room1"></script>
 <script src="js/global_settings.js?v=20261206ui1"></script>
 <script src="js/connection_library.js?v=20261025c"></script>
-<script src="js/lobby.js?v=20261206ui1"></script>
+<script src="js/lobby.js?v=20261209room1"></script>
 <script src="js/skin_sync.js?v=20261024sk1"></script>
 </body>
 </html>

@@ -71,7 +71,24 @@
                 else toast('点右边的身份印，本局就以该身份入席');
             });
             this.cardCount = 0;
-            document.getElementById('startGameBtn').addEventListener('click', () => this.startGame());
+            const modeDialog = document.getElementById('playModeDialog');
+            document.getElementById('startGameBtn').addEventListener('click', () => modeDialog.showModal());
+            document.getElementById('closePlayMode').addEventListener('click', () => modeDialog.close());
+            document.getElementById('playSingle').addEventListener('click', () => { modeDialog.close(); this.startGame(); });
+            document.getElementById('playMultiplayer').addEventListener('click', () => {
+                const input = document.getElementById('roomServerAddress').value.trim();
+                const error = document.getElementById('roomAddressError');
+                try {
+                    const url = new URL(input || location.origin);
+                    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('invalid');
+                    url.pathname = '/game.html';
+                    url.search = '?room=1';
+                    location.href = url.href;
+                } catch (_) {
+                    error.textContent = '请输入完整的服务器地址，例如 http://192.168.1.2:8888';
+                    error.hidden = false;
+                }
+            });
             document.getElementById('resumeGameBtn').addEventListener('click', () => this.resumeGame());
             this.loadResumable();
             document.getElementById('openGlobalSettings').addEventListener('click', () => window.openGlobalSettings && window.openGlobalSettings());
@@ -108,7 +125,7 @@
 
         // 模式能力只取当前 WebSocket 服务端的 server_info，不在客户端硬编码开放状态。
         loadModes() {
-            const start = document.getElementById('startGameBtn');
+            const start = document.getElementById('playSingle');
             start.disabled = true;
             const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
             const httpPort = Number(location.port || (location.protocol === 'https:' ? 443 : 80));
@@ -125,8 +142,12 @@
                 const supported = new Set(Array.isArray(data.supported_modes) ? data.supported_modes : data.modes.map(mode => mode && mode.id));
                 this.modes = data.modes.filter(mode => mode && supported.has(mode.id) && typeof mode.id === 'string' &&
                     Number.isInteger(mode.ai_count) && mode.ai_count >= 1 && mode.ai_count <= SEAT_NAMES.length);
-                if (!this.modes.length) return;
+                if (!this.modes.length) {
+                    document.getElementById('singleModeStatus').textContent = '本机游戏服务未提供可用模式。';
+                    return;
+                }
                 start.disabled = false;
+                document.getElementById('singleModeStatus').textContent = '本机游戏服务已连接。';
                 if (!this.modes.some(mode => mode.id === this.selectedMode) || !OPEN_MODES.has(this.selectedMode)) {
                     const firstOpen = this.modes.find(mode => OPEN_MODES.has(mode.id));
                     this.selectedMode = (firstOpen || this.modes[0]).id;
@@ -142,6 +163,9 @@
                     }).catch(() => this.ensureAIRosterCapacity(required))
                     .finally(() => { this.renderModes(); this.renderGuests(); });
             });
+            socket.addEventListener('close', () => {
+                if (start.disabled) document.getElementById('singleModeStatus').textContent = '本机游戏服务不可用；仍可连接自建联机服务器。';
+            }, {once: true});
             socket.addEventListener('error', () => {
                 clearTimeout(timeout); socket.close();
                 document.getElementById('connText').textContent = '无法读取游戏模式，请检查游戏服务';

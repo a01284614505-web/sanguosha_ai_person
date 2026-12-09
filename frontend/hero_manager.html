@@ -165,6 +165,36 @@
                 grid-template-columns: 1fr;
             }
         }
+
+        /* Compact package workflow. */
+        .hero-manager { max-width:1320px; margin:18px auto; padding:16px; }
+        .hero-manager > header { margin-bottom:16px !important; }
+        .hero-manager > header h1 { margin:0 0 4px; font-size:30px !important; }
+        .section { padding:16px 18px; margin-bottom:14px; }
+        .section-title { font-size:18px; margin-bottom:12px; padding-bottom:7px; display:flex; align-items:center; gap:8px; }
+        .converter-area { grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); gap:14px; align-items:start; }
+        .input-panel,.output-panel { gap:8px; }
+        .hero-manager textarea { min-height:190px; padding:10px; }
+        #outputJSON { min-height:320px; } #inputText { min-height:145px; }
+        .package-card { padding:14px; } .trial-output { margin-top:10px; gap:8px; }
+        .trial-scenarios { grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); }
+        .section-icon { width:18px; height:18px; flex:none; color:var(--gold-hi,var(--gold)); }
+        @media(max-width:768px) { .hero-manager{margin:10px auto;padding:10px}.section{padding:13px;margin-bottom:10px}.converter-area{grid-template-columns:1fr;gap:12px}.hero-manager textarea,#outputJSON{min-height:185px} }
+
+        .guide-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(245px,1fr)); gap:10px; }
+        .guide-card { border:1px solid var(--border-dark); border-radius:8px; padding:12px; background:rgba(10,10,10,.22); }
+        .guide-card h3 { display:flex; align-items:center; gap:8px; margin:0 0 7px; color:var(--text-gold); font-size:15px; }
+        .guide-card h3 svg { width:18px; height:18px; flex:none; fill:currentColor; color:var(--gold-hi,var(--gold)); }
+        .guide-card p { margin:0; color:var(--text-muted); font-size:13px; line-height:1.65; }
+        .guide-details { margin-top:10px; border:1px solid var(--border-dark); border-radius:8px; padding:10px 12px; }
+        .guide-details summary { cursor:pointer; color:var(--text-gold); font-weight:600; }
+        .guide-details ul { margin:8px 0 0; padding-left:22px; color:var(--text-light); line-height:1.7; }
+        .prompt-box { display:grid; gap:8px; margin-top:12px; }
+        .prompt-label { color:var(--text-gold); font-weight:600; }
+        #heroAiPrompt { min-height:260px; line-height:1.6; }
+        .prompt-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+        #promptCopyStatus { color:var(--text-muted); font-size:13px; }
+        @media(max-width:768px) { .guide-grid { grid-template-columns:1fr; } #heroAiPrompt { min-height:300px; } }
     </style>
 </head>
 <body>
@@ -193,7 +223,7 @@
 
         <!-- 数据转换器 -->
         <section class="section">
-            <div class="section-title">武将数据转换器</div>
+            <div class="section-title"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 3 6v5c0 5.2 3.8 9.7 9 11 5.2-1.3 9-5.8 9-11V6z"/></svg>武将数据转换器</div>
             <p style="color: var(--text-muted); margin-bottom: 16px;">
                 从贴吧复制武将数据，自动转换为JSON格式
             </p>
@@ -238,7 +268,7 @@
 
         <!-- 技能试验台：结果由隔离试验接口返回；通过一次试跑不等于完整认证。 -->
         <section class="section" id="skillTrial" aria-labelledby="trialTitle">
-            <div class="section-title" id="trialTitle">🧪 技能试运行</div>
+            <div class="section-title" id="trialTitle"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 3 6v5c0 5.2 3.8 9.7 9 11 5.2-1.3 9-5.8 9-11V6z"/></svg>🧪 技能试运行</div>
             <p style="color:var(--text-muted);margin-bottom:14px">选择服务端预设局面，使用当前编辑器中的草稿进行离线规则试跑。试跑不会启用或保存武将包。</p>
             <div class="trial-scenarios" role="group" aria-label="试验预设场景">
                 <button class="trial-scenario" type="button" data-scenario="active_choose_target" aria-pressed="true"><strong>主动选目标</strong><small>检查发动条件、目标选择和结算</small></button>
@@ -257,7 +287,7 @@
 
         <section class="section" id="skillCertification" aria-labelledby="certificationTitle">
             <div class="log-toolbar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-                <div class="section-title" id="certificationTitle">📋 技能行为证据</div>
+                <div class="section-title" id="certificationTitle"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 3 6v5c0 5.2 3.8 9.7 9 11 5.2-1.3 9-5.8 9-11V6z"/></svg>📋 技能行为证据</div>
                 <button class="btn small" id="refreshCertification" type="button">刷新证据</button>
             </div>
             <p id="certificationStatus" class="certification-status" role="status" aria-live="polite">正在读取认证证据…</p>
@@ -266,7 +296,7 @@
 
         <!-- 武将包列表 -->
         <section class="section">
-            <div class="section-title">武将包列表</div>
+            <div class="section-title"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 3 6v5c0 5.2 3.8 9.7 9 11 5.2-1.3 9-5.8 9-11V6z"/></svg>武将包列表</div>
             <div id="packageList" class="package-list">
                 <!-- 动态生成 -->
             </div>
@@ -279,26 +309,61 @@
         </section>
 
         <!-- 使用说明 -->
-        <section class="section">
-            <div class="section-title">使用说明</div>
-            <ol style="color: var(--text-light); line-height: 2;">
-                <li>从贴吧复制武将数据，粘贴到左侧输入框</li>
-                <li>点击"转换"或"使用AI转换"</li>
-                <li>查看右侧生成的JSON</li>
-                <li>确认生成的 ASCII 武将 ID 唯一；普通描述或 AI 转换技能默认仅作为资料展示</li>
-                <li>点击“导入到服务器”完成校验和原子保存，或下载 JSON 留作备份</li>
-                <li>默认导入后启用，也可取消勾选并稍后在包列表中启用；新开局使用新将池，已开始的对局保持原快照</li>
-            </ol>
-            <details><summary>给客户端 AI 的转换提示词</summary>
-                <p>请将武将资料转为一个 JSON 对象，只输出 JSON。字段：id（唯一小写 ASCII 字母数字和下划线，以 custom_ 开头，最多 48 字符）、name、faction（魏、蜀、吴、群之一）、sex（male 或 female）、max_hp（1 至 8 的整数）、title、skills 数组（最多 12 项）。每个技能包含 name、description、type、implementation_status（data_only）；技能名称不得与现有技能重复。忠实保留技能原文，不编造效果或假装实现技能。资料如下：（粘贴资料）</p>
-                <p>将结果粘贴到输出框并检查后导入。data_only 仅展示资料，不代表技能已实现。</p>
+        <section class="section" id="importGuide" aria-labelledby="importGuideTitle">
+            <div class="section-title" id="importGuideTitle"><svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 3 6v5c0 5.2 3.8 9.7 9 11 5.2-1.3 9-5.8 9-11V6z"/></svg>武将包导入指南</div>
+            <div class="guide-grid">
+                <article class="guide-card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zm9 1.8V8h3.2zM8 12h8v1.5H8zm0 4h8v1.5H8z"/></svg>准备 JSON</h3>
+                    <p>支持单个武将对象、武将对象数组，或带有 <code>heroes</code> 数组的对象。包对象可包含 <code>id</code>、<code>name</code>、<code>version</code>；也可填写页面上的包信息。JSON 请求上限 1 MB，每批 1–100 名。拖放或选择文件后，内容只会载入编辑框，检查后才导入。</p></article>
+                <article class="guide-card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m1 15h-2v-2h2zm0-4h-2c0-3 2-2.8 2-4.5a1.5 1.5 0 0 0-3 0H8a3.5 3.5 0 0 1 7 0c0 2.5-2 2.8-2 4.5"/></svg>武将与技能字段</h3>
+                    <p>必填 <code>id</code>（1–48 位，小写 ASCII 字母/数字/下划线/连字符，首位为字母或数字）、<code>name</code>（最多 80 字）、<code>faction</code>（魏/蜀/吴/群）、<code>max_hp</code>（1–8 整数）。<code>sex</code> 可省略或填 <code>male</code>/<code>female</code>。技能最多 12 项，名称必填且最多 60 字，同一武将内不可重复；说明最多 2000 字。技能状态支持 <code>data_only</code>、<code>partial</code>、<code>active</code>，默认 <code>data_only</code>。<code>active</code> 必须提供有效 DSL。</p></article>
+                <article class="guide-card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10z"/></svg>检查、冲突与启用</h3>
+                    <p>武将 ID 必须在本包、已有包和内置武将间唯一；技能名也不能与已存在的技能重名。批量导入会整批校验并一次提交，冲突时整批拒绝。AI 生成和 ZIP 预览技能默认为 <code>data_only</code>，只展示资料，不代表技能已实现。勾选“导入后启用”只影响新开局；已开始的牌局保留原快照。</p></article>
+                <article class="guide-card"><h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H8l-4 4zm4 4v2h8V8zm0 4v2h5v-2z"/></svg>无名杀 ZIP 预览</h3>
+                    <p>ZIP 最大 5 MB，最多 100 个文件，JavaScript 解压总量最多 4 MB。仅读取 UTF-8 JavaScript 中部分简单静态武将数组和翻译字符串，不运行脚本。当前识别范围有限，动态或复杂扩展可能遗漏；“跳过数”只统计不完整记录，不代表全部遗漏。预览结果请逐项核对。</p></article>
+            </div>
+            <details class="guide-details"><summary>更多字段、备份与故障处理</summary>
+                <ul>
+                    <li>包 ID 必须以小写字母或数字开头，最多 48 位，只能含小写字母、数字、下划线和连字符；包名 1–80 字，版本最多 32 字。同一包 ID 后续导入必须沿用原包名和版本。</li>
+                    <li>技能可带 <code>type</code>（最多 32 字）和 <code>dsl</code>；仅当 DSL 能通过服务端校验时，技能才能设为 <code>active</code>。无 DSL 的技能不能设为 active。</li>
+                    <li>可选 <code>worldbook</code> 可含 <code>summary</code>、<code>skill_details</code>、<code>usage_tips</code>（各最多 2000 字），以及 <code>combos</code>、<code>counters</code>（各最多 20 条，每条最多 300 字）。可选图片仅接受 <code>assets/heroes/</code> 下的 PNG/JPG/JPEG 相对路径。</li>
+                    <li>错误会显示服务器返回的校验原因；修正 JSON 后再试。下载 JSON 是当前编辑内容的导出，不等同于服务器完整备份。服务器备份可在“从服务器备份恢复”处恢复；恢复会替换当前导入包数据并留存当前版本备份。</li>
+                </ul>
             </details>
+            <div class="prompt-box"><label for="heroAiPrompt" class="prompt-label">给 AI 的武将资料转换提示词</label>
+                <textarea id="heroAiPrompt" readonly aria-label="可复制的武将资料转换提示词">请将以下武将资料整理为严格 JSON，只输出 JSON，不要 Markdown、注释或外层说明。默认输出一个武将对象；如果我明确要求多名武将，则输出对象数组。
+
+每名武将使用以下字段：
+- id：唯一的小写 ASCII 字符串，只含字母、数字、下划线或连字符，首字符为字母或数字，最长 48 字符。请优先使用 custom_ 前缀，避免与已有武将冲突。
+- name：武将名称。
+- faction：只能是“魏”“蜀”“吴”“群”之一。
+- sex：只能是 male 或 female；资料无法判断时省略。
+- max_hp：1 到 8 的整数。
+- title：称号；没有资料时使用空字符串。
+- skills：最多 12 项数组。每项包含 name、description、type、implementation_status；implementation_status 一律填 data_only。不要编写 DSL，不要声称技能已实现。技能名称应忠实反映资料，无法判断时不要编造技能。
+
+可选字段 image 只能使用 assets/heroes/ 下 png/jpg/jpeg 相对路径。可选 worldbook 为对象，可含 summary、skill_details、usage_tips、combos、counters。资料没有提供时可省略这些可选字段。
+
+严格遵守输入资料，不推测规则效果。缺少 faction、体力或技能信息时，请先在 JSON 前询问我补充，不要猜测。导入前我会检查 ID、技能名冲突和所有字段。多名武将的 ID、名字和技能名应彼此不重复。
+
+武将资料：
+（在此粘贴资料）</textarea>
+                <div class="prompt-actions"><button class="btn-primary" type="button" id="copyHeroPrompt">复制提示词</button><span id="promptCopyStatus" role="status" aria-live="polite"></span></div>
+            </div>
         </section>
 
     </div>
 </div>
 
     <script>
+        document.getElementById('copyHeroPrompt').addEventListener('click', async () => {
+            const field = document.getElementById('heroAiPrompt');
+            const status = document.getElementById('promptCopyStatus');
+            try {
+                if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(field.value);
+                else { field.focus(); field.select(); if (!document.execCommand('copy')) throw new Error('copy unavailable'); }
+                status.textContent = '提示词已复制';
+            } catch (_) { field.focus(); field.select(); status.textContent = '已选中提示词，请使用复制命令'; }
+        });
         const heroFileInput = document.getElementById('heroImportFile');
         const heroDropZone = document.getElementById('heroDropZone');
         async function loadHeroFile(file) {

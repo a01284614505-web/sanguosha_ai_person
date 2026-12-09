@@ -1,6 +1,8 @@
 """In-memory waiting rooms; transport and game state remain separate."""
 
 from dataclasses import dataclass, field
+import hashlib
+import hmac
 import secrets
 import string
 
@@ -18,6 +20,9 @@ class Room:
     host: object
     seats: list[Seat] = field(default_factory=list)
     started: bool = False
+    public: bool = False
+    password_salt: bytes = field(default=b'', repr=False)
+    password_hash: bytes = field(default=b'', repr=False)
 
 
 class RoomRegistry:
@@ -41,8 +46,21 @@ class RoomRegistry:
             raise ValueError('尚未加入房间')
         return room
 
-    def create(self, connection, name):
+    @staticmethod
+    def _password(password):
+        if not isinstance(password, str) or len(password) > 64:
+            raise ValueError('房间密码须为 0 至 64 个字符')
+        try:
+            password.encode('utf-8')
+        except UnicodeEncodeError:
+            raise ValueError('房间密码包含无效字符') from None
+        return password
+
+    def create(self, connection, name, public=False, password=''):
         name = self._name(name)
+        password = self._password(password)
+        if type(public) is not bool:
+            raise ValueError('房间公开状态无效')
         if connection in self.membership:
             raise ValueError('已经加入房间')
         if len(self.rooms) >= self.max_rooms:
@@ -52,22 +70,38 @@ class RoomRegistry:
             if code not in self.rooms:
                 break
         room = Room(code, connection, [Seat(connection, name)])
+        room.public = public
+        if password:
+            room.password_salt = secrets.token_bytes(16)
+            room.password_hash = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), room.password_salt, 100000)
         self.rooms[code] = room
         self.membership[connection] = code
         return room
 
-    def join(self, connection, code, name):
+    def join(self, connection, code, name, password=''):
         name = self._name(name)
+        password = self._password(password)
         if connection in self.membership:
             raise ValueError('已经加入房间')
         room = self.rooms.get(str(code).strip().upper())
         if room is None or room.started:
             raise ValueError('房间不存在或已开局')
+        if room.password_hash:
+            candidate = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), room.password_salt, 100000)
+            if not hmac.compare_digest(room.password_hash, candidate):
+                raise ValueError('房间密码不正确')
         if len(room.seats) >= self.capacity:
             raise ValueError('房间已满')
         room.seats.append(Seat(connection, name))
         self.membership[connection] = room.code
         return room
+
+    def public_rooms(self):
+        return [{'code': room.code, 'host': room.seats[0].name,
+                 'players': len(room.seats), 'capacity': self.capacity,
+                 'password_required': bool(room.password_hash)}
+                for room in self.rooms.values()
+                if room.public and not room.started and room.seats]
 
     def ready(self, connection, value):
         room = self._room_for(connection)

@@ -77,8 +77,8 @@ def test_disconnect_resume_expiry_and_host_close_are_seat_scoped(tmp_path, monke
         stop = asyncio.Event()
         original = game_server.create_table
 
-        def table(room):
-            engine, bindings = original(room)
+        def table(room, ai_config=None):
+            engine, bindings = original(room, ai_config)
             async def wait_game():
                 await stop.wait()
             async def end_game(_reason):
@@ -176,8 +176,8 @@ def test_two_real_websocket_clients_can_create_and_join(tmp_path):
 def test_two_network_seats_complete_draft(tmp_path, monkeypatch):
     original = game_server.create_table
 
-    def short_table(room):
-        engine, bindings = original(room)
+    def short_table(room, ai_config=None):
+        engine, bindings = original(room, ai_config)
         engine.max_turns = 0
         return engine, bindings
 
