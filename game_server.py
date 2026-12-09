@@ -2,6 +2,7 @@
 '''游戏服务器 v2：HTTP 静态页面 + WebSocket 纯消息泵。'''
 import asyncio
 import json
+import ipaddress
 import logging
 import math
 import os
@@ -28,7 +29,7 @@ from game_engine.game_logs import GameLogStore, build_game_log, validate_game_id
 from game_engine.identity_system import IdentitySystem
 from game_engine.mode_registry import get_mode
 from game_engine.room_registry import RoomRegistry
-from game_engine.multiplayer_game import create_table
+from game_engine.multiplayer_game import create_table, validate_ai_config
 from game_engine.multiplayer_projection import project_event
 from game_engine.seats import seat_of
 from game_engine.card_knowledge import sees_move_face
@@ -252,6 +253,7 @@ class GameServer:
             INBOUND.ROOM_LEAVE: lambda: self.do_room(ws, 'leave', data),
             INBOUND.ROOM_START: lambda: self.do_room(ws, 'start', data),
             INBOUND.ROOM_RESUME: lambda: self.do_room(ws, 'resume', data),
+            INBOUND.ROOM_LIST: lambda: self.send(ws, {'type': OUTBOUND.ROOM_LIST, 'rooms': self.rooms.public_rooms()}),
             INBOUND.PING: lambda: self.send(ws, {"type": OUTBOUND.PONG}),
             INBOUND.SERVER_INFO: lambda: self.send(
                 ws, {"type": OUTBOUND.SERVER_INFO, **MainEngine.server_info()}
@@ -275,16 +277,31 @@ class GameServer:
             if operation in ('create', 'join') and ws in self.ws_map:
                 raise ValueError('请先离开当前对局')
             if operation == 'create':
-                room = self.rooms.create(ws, data.get('name'))
+                room = self.rooms.create(ws, data.get('name'), data.get('public', False), data.get('password', ''))
             elif operation == 'join':
-                room = self.rooms.join(ws, data.get('code'), data.get('name'))
+                room = self.rooms.join(ws, data.get('code'), data.get('name'), data.get('password', ''))
             elif operation == 'ready':
                 room = self.rooms.ready(ws, data.get('ready'))
             elif operation == 'start':
                 room = self.rooms._room_for(ws)
                 if room.host is not ws or room.started or any(not s.ready for s in room.seats if s.connection is not ws):
                     raise ValueError('只有房主可以开局，其他玩家须先准备')
-                engine, controllers = create_table(room)
+                ai_config = validate_ai_config(data['ai_config']) if 'ai_config' in data else None
+                if ai_config and ai_config['api_key']:
+                    peer = getattr(ws, 'remote_address', None)
+                    try:
+                        loopback = ipaddress.ip_address(peer[0]).is_loopback
+                    except (TypeError, ValueError, IndexError):
+                        loopback = False
+                    transport = getattr(ws, 'transport', None)
+                    tls = transport is not None and transport.get_extra_info('ssl_object') is not None
+                    if not loopback and not tls:
+                        raise ValueError('远程提交AI密钥需要加密连接')
+                try:
+                    engine, controllers = create_table(room, ai_config)
+                except Exception as exc:
+                    logging.getLogger(__name__).error('创建联机牌桌失败: %s', type(exc).__name__)
+                    raise ValueError('创建联机牌桌失败') from None
                 self.rooms.start(ws)
                 game = {'room': room, 'engine': engine, 'controllers': controllers, 'sessions': {}}
                 self.multiplayer_games[room.code] = game
@@ -431,7 +448,7 @@ class GameServer:
                                                  'player_identity': player.identity,
                                                  'state': engine.serialize(viewer_id=pid)})
         except Exception as exc:
-            logging.getLogger(__name__).exception('联机引擎异常: %s', type(exc).__name__)
+            logging.getLogger(__name__).error('联机引擎异常: %s', type(exc).__name__)
             for connection, pid in list(controllers.items()):
                 if self.multiplayer.get(connection) == (engine, pid):
                     await self.send_error(connection, '联机对局异常结束', fatal=True)

@@ -40,6 +40,7 @@ class INBOUND:
     ROOM_LEAVE = "room_leave"
     ROOM_START = "room_start"
     ROOM_RESUME = "room_resume"
+    ROOM_LIST = "room_list"
 
 
 class OUTBOUND:
@@ -81,6 +82,7 @@ class OUTBOUND:
     ROOM_GAME_STARTED = "room_game_started"
     ROOM_RESUMED = "room_resumed"
     ROOM_CLOSED = "room_closed"
+    ROOM_LIST = "room_list"
 
 
 class ENGINE_EVENT:

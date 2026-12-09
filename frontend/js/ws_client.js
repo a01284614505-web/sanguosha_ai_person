@@ -96,6 +96,9 @@ class GameClient {
             case Protocol.OUTBOUND.ROOM_STATE:
                 if (this.onRoomState) this.onRoomState(data.room);
                 break;
+            case Protocol.OUTBOUND.ROOM_LIST:
+                if (this.onRoomList) this.onRoomList(data.rooms);
+                break;
             case Protocol.OUTBOUND.ROOM_LEFT:
                 if (this.onRoomLeft) this.onRoomLeft();
                 break;

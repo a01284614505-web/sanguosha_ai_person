@@ -128,7 +128,8 @@ class QunSkillHandler(FactionSkillHandler):
             await self.manager.discard_card(player, player.hand[indices[0]], "离间")
             await self.manager.announce(player, "离间", f"{player.name}发动【离间】，令{first.name}对{second.name}使用【决斗】")
             await self.manager.duel(first, second, "离间")
-            return not self.engine.game_aborted
+            # 正常结束牌局时，已经结算的技能仍应报告成功。
+            return not self.engine._abort_reason
 
         if name == "势斩" and target:
             flags = ensure_flags(player)
