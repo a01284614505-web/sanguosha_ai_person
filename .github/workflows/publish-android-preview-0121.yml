@@ -1,0 +1,32 @@
+name: Publish Android v0.1.2-preview.1
+on:
+  push:
+    branches: [codex/release-android-preview-0121]
+    paths: ['.github/workflows/publish-android-preview-0121.yml']
+permissions:
+  contents: read
+jobs:
+  apk:
+    uses: ./.github/workflows/android-package.yml
+  publish:
+    needs: apk
+    if: github.repository == 'a01284614505-web/sanguosha_ai_person' && github.ref == 'refs/heads/codex/release-android-preview-0121'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: SanguoshaTavern-android10-arm64-test
+          path: out
+      - name: Publish the verified APK as a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd out && sha256sum -c SanguoshaTavern-android10-arm64-test.apk.sha256)
+          gh release create v0.1.2-preview.1 out/SanguoshaTavern-android10-arm64-test.apk out/SanguoshaTavern-android10-arm64-test.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target 'bb2c99e1662ea14bc8eed0199df05c0a137c83ed' --prerelease --latest=false \
+            --title '三国杀酒馆 v0.1.2-preview.1 · 安卓测试版' --notes-file docs/releases/v0.1.2-preview.1.md
