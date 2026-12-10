@@ -36,9 +36,20 @@ android {
         applicationId 'org.sanguosha.tavern.release'
         minSdk 29
         targetSdk 35
-        versionCode 4
-        versionName '0.1.1'
+        versionCode 5
+        versionName '0.1.2'
+        buildConfigField 'int', 'HTTP_PORT', '28888'
+        manifestPlaceholders = [appLabel: '三国杀酒馆']
         ndk { abiFilters architecture }
+    }
+    buildFeatures { buildConfig true }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.preview'
+            versionNameSuffix '-preview.1'
+            buildConfigField 'int', 'HTTP_PORT', '38888'
+            manifestPlaceholders = [appLabel: '三国杀酒馆 · 测试版']
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

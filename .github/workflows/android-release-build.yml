@@ -40,7 +40,7 @@ jobs:
           ! grep -q '^application-debuggable' /tmp/apk-badging.txt
           grep -F "sdkVersion:'29'" /tmp/apk-badging.txt
           grep -F "native-code: 'arm64-v8a'" /tmp/apk-badging.txt
-          grep -F "versionName='0.1.1'" /tmp/apk-badging.txt
+          grep -F "versionName='0.1.2'" /tmp/apk-badging.txt
           grep -E "^application-icon-[0-9]+:" /tmp/apk-badging.txt
           python - "$apk" <<'PYAPK'
           import io, re, sys, zipfile

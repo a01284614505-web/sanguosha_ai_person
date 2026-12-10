@@ -38,9 +38,10 @@ jobs:
           "$sdk/apksigner" verify --print-certs "$apk"
           "$sdk/zipalign" -c -P 16 4 "$apk"
           "$sdk/aapt" dump badging "$apk" > /tmp/apk-badging.txt
+          grep -F "name='org.sanguosha.tavern.release.preview'" /tmp/apk-badging.txt
           grep -F "sdkVersion:'29'" /tmp/apk-badging.txt
           grep -F "native-code: 'arm64-v8a'" /tmp/apk-badging.txt
-          grep -F "versionName='0.1.1'" /tmp/apk-badging.txt
+          grep -F "versionName='0.1.2-preview.1'" /tmp/apk-badging.txt
           grep -E "application-icon-[0-9]+:.*ic_launcher" /tmp/apk-badging.txt
           python - "$apk" <<'PYAPK'
           import io, sys, zipfile
@@ -48,6 +49,7 @@ jobs:
               with zipfile.ZipFile(io.BytesIO(apk.read("assets/chaquopy/app.imy"))) as app:
                   names = app.namelist()
                   assert "sg_assets/frontend/assets/favicon.png" in names
+                  assert not any("/docs/releases/" in n or "promo-one-table" in n or "promo-five-seats" in n for n in names), "only documentation should carry promotional artwork"
                   assert "sg_assets/frontend/js/skins_gallery.js" in names
                   assert any(n.startswith("sg_assets/frontend/assets/heroes/") and n.endswith(".jpg") for n in names), "hero artwork missing"
                   assert any(n.startswith("sg_assets/frontend/assets/cards/") and n.endswith(".png") for n in names), "card art missing"

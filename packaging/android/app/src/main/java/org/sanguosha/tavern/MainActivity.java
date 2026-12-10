@@ -31,7 +31,7 @@ import java.io.File;
 import java.util.Collections;
 
 public final class MainActivity extends Activity {
-    private static final int HTTP = 28888;
+    private static final int HTTP = BuildConfig.HTTP_PORT;
     private static final int WS = HTTP + 1;
     private static final String ORIGIN = "http://127.0.0.1:" + HTTP;
     private static final int CHOOSE_FILE = 100;
