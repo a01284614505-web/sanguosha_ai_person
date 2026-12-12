@@ -46,6 +46,9 @@
             const spectate = document.getElementById('aiSpectate');
             spectate.checked = this.prefs.aiSpectate !== false;
             spectate.addEventListener('change', () => this.savePrefs());
+            const banter = document.getElementById('banterLevel');
+            banter.value = ['off', 'normal', 'spicy'].includes(this.prefs.banterLevel) ? this.prefs.banterLevel : 'normal';
+            banter.addEventListener('change', () => this.savePrefs());
             const level = document.getElementById('chatLevel');
             level.value = ['quiet', 'normal', 'lively'].includes(this.prefs.chatLevel) ? this.prefs.chatLevel : 'normal';
             level.addEventListener('change', () => this.savePrefs());
@@ -318,6 +321,7 @@
             this.prefs.playerName = document.getElementById('playerName').value.trim();
             this.prefs.chatEnabled = document.getElementById('chatEnabled').checked;
             this.prefs.aiSpectate = document.getElementById('aiSpectate').checked;
+            this.prefs.banterLevel = document.getElementById('banterLevel').value;
             this.prefs.chatLevel = document.getElementById('chatLevel').value;
             this.prefs.cheatMode = document.getElementById('cheatMode').checked;
             this.prefs.hideDeadIdentity = document.getElementById('hideDeadIdentity').checked;
@@ -609,6 +613,7 @@
                 global_settings: window.getGlobalSettings ? getGlobalSettings() : {},
                 ai_spectate: document.getElementById('aiSpectate').checked,
                 chat_level: document.getElementById('chatLevel').value,
+                banter_level: this.prefs.banterLevel,
                 cheat_mode: document.getElementById('cheatMode').checked,
                 hide_dead_identity: document.getElementById('hideDeadIdentity').checked,
                 // standard = 正式选将（直接进对局，选将面板在对局页内）；free = 自由选将（沿用选将页）

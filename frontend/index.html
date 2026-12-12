@@ -109,6 +109,13 @@
                                 <option value="lively">热闹（AI 常主动开口，耗费更多调用）</option>
                             </select>
                         </label>
+                        <label class="field"><span>牌桌嘲讽</span>
+                            <select id="banterLevel">
+                                <option value="off">关闭</option>
+                                <option value="normal" selected>适度 · 抓翻车和反转</option>
+                                <option value="spicy">嘴损 · 互怼、激将（可能增加调用）</option>
+                            </select>
+                        </label>
                         <label class="check"><input type="checkbox" id="cheatMode"> 作弊模式（可看 AI 的思考理由；开局后锁定，本局不计连胜）</label>
                         <label class="check"><input type="checkbox" id="aiSpectate" checked> AI 观战（阵亡后每轮最多一句，开局锁定）</label>
                         <label class="check"><input type="checkbox" id="hideDeadIdentity"> 阵亡身份暗置（自定义规则，官方为阵亡亮明）</label>
@@ -173,7 +180,7 @@
 <script src="js/protocol.js?v=20261209room1"></script>
 <script src="js/global_settings.js?v=20261206ui1"></script>
 <script src="js/connection_library.js?v=20261025c"></script>
-<script src="js/lobby.js?v=20261212friends"></script>
+<script src="js/lobby.js?v=20261212banter"></script>
 <script src="js/skin_sync.js?v=20261024sk1"></script>
 </body>
 </html>

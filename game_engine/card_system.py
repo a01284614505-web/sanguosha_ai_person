@@ -404,6 +404,9 @@ class CardSystem:
         armor = None if event.get("ignore_armor") else getattr(target.equipment.get("armor"), "name", None)
         if armor_blocks_slash(armor, event["card"].suit, event.get("nature")):
             self._slash_outcome(target, "immune")
+            director = getattr(self.engine, "chat_director", None)
+            if director:
+                director.on_slash_stopped(player, target, "被防具挡住", dramatic=True)
             return True
         
     #     logger.info(f"  → 目标: {target.name}")
@@ -443,7 +446,11 @@ class CardSystem:
             # 闪避成功
         #     logger.info(f"  ✓ 闪避成功")
             await self.trigger_manager.on_sha_dodged(player, target, event['card'], event)
+            hp_before = target.hp
             await self._follow_up_weapon_on_dodge(event)
+            director = getattr(self.engine, "chat_director", None)
+            if director and target.alive and target.hp >= hp_before:
+                director.on_slash_stopped(player, target, "被闪掉", dramatic=base_damage > 1 or shan_required > 1)
             return True
         else:
             # 造成伤害
