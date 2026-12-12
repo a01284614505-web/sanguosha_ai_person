@@ -498,6 +498,7 @@
             if (this.connectionTest) this.connectionTest.reset();
             const a = this.aiConfigs[this.current];
             const f = this.form.elements;
+            SGS.fillPersona(this.form, a);
             f.name.value = a.name;
             f.provider.value = a.provider;
             f.apiUrl.value = a.apiUrl || '';
@@ -517,6 +518,8 @@
                 apiUrl: f.apiUrl.value.trim(),
                 apiKey: f.apiKey.value.trim(),
                 model: f.model.value.trim(),
+                persona: f.persona.value,
+                persona_text: f.persona_text.value.trim(),
                 temperature: Number.isFinite(t) ? Math.max(0, Math.min(2, t)) : 0.8,
                 thinking: f.thinking.checked,
                 aiId: this.aiConfigs[this.current].aiId,
@@ -572,6 +575,8 @@
                 apiUrl: a.apiUrl,
                 apiKey: a.apiKey,
                 model: a.model,
+                persona: a.persona || 'auto',
+                persona_text: a.persona === 'custom' ? a.persona_text : '',
                 temperature: a.temperature,
                 thinking: !!a.thinking
             };

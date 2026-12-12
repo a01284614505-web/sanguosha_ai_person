@@ -168,7 +168,13 @@ def restore_engine(payload: Dict[str, Any], engine_class):
             or set(zone_ids) != set(card_ids)):
         raise ValueError("recovery snapshot has duplicate or unplaced physical cards")
     config = _decode(payload.get("config") or {}, {}, {})
-    engine = engine_class(config)
+    # 初始化用的临时座位随后会被快照覆盖，跳过随机人格抽签。
+    initial = dict(config)
+    if "ais" in config:
+        initial["ais"] = [dict(ai, persona="none") if ai.get("persona") == "random" else ai
+                          for ai in config["ais"]]
+    engine = engine_class(initial)
+    engine.game_config = config
     engine.game_id = str(payload["game_id"])
     cards = {row["id"]: Card(**row) for row in raw_state["cards"]}
     players: Dict[int, Player] = {}

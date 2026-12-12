@@ -1952,6 +1952,7 @@
         if (dlg.open) dlg.close();
         if (config && Number.isInteger(config.player_id)) {
             const p = playerById(config.player_id);
+            if (p) Object.assign(p.ai_config, config);
             if (p) ChatPanel.addLog(p.name + ' 换用 ' + config.provider + ' / ' + config.model);
         }
     };
@@ -2238,6 +2239,7 @@
         document.getElementById('aiSettingModel').value = c.model || '';
         document.getElementById('aiSettingUrl').value = c.api_url || '';
         document.getElementById('aiSettingKey').value = '';
+        SGS.fillPersona(document.getElementById('aiSettingTemperature').form, c);
         document.getElementById('aiSettingTemperature').value = c.temperature === undefined ? 0.8 : c.temperature;
         document.getElementById('aiSettingThinking').checked = !!c.thinking;
         document.getElementById('aiSettingsModal').showModal();
@@ -2253,6 +2255,8 @@
                 model: document.getElementById('aiSettingModel').value.trim(),
                 api_url: document.getElementById('aiSettingUrl').value.trim(),
                 api_key: document.getElementById('aiSettingKey').value.trim(),
+                persona: e.target.elements.persona.value,
+                persona_text: e.target.elements.persona_text.value.trim(),
                 temperature: Number.isFinite(t) ? t : 0.8,
                 thinking: document.getElementById('aiSettingThinking').checked
             }

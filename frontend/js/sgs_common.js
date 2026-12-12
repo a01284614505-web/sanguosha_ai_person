@@ -703,7 +703,27 @@
     }
 
     // ------------------------------------------------------------------ 导出与初始化
+    // 大厅和局中设置共享选项和显隐逻辑。描述只作为文本处理。
+    function fillPersona(form, config) {
+        const select = form.elements.persona;
+        const text = form.elements.persona_text;
+        if (!select.options.length) {
+            const labels = {auto: '自动 · 按座位分配', random: '随机 · 每局抽一次', none: '无性格',
+                custom: '自定义', tease: '损友', dry: '冷幽默', warm: '护短', fox: '滑头',
+                bold: '直球', sleuth: '爱挑刺', broker: '圆场高手', quiet: '慢热'};
+            Object.entries(labels).forEach(([key, label]) => select.add(new Option(label, key)));
+        }
+        select.value = config.persona || 'auto';
+        if (!select.value) select.value = 'auto';
+        text.value = config.persona_text || '';
+        select.onchange = () => {
+            text.closest('label').hidden = select.value !== 'custom';
+        };
+        select.onchange();
+    }
+
     const SGS = {
+        fillPersona,
         SUIT, CARD_ART, CARD_INFO, DELAYED, EQUIP_SLOT, EQUIP_ORDER, IDENTITY, WINNER, PHASE, PHASE_ORDER, PHASE_SHORT, SKILL_TAG,
         esc, rankText, suitInfo, cardLabel, cardArtURL, cardHTML, cardDetailAttrs, hpHTML, hpColor, ensureGouyuDefs, cornersHTML, chainSVG, BOLT_SVG,
         identitySeal, factionSeal, heroImageURL, defaultHeroImageURL, heroImgHTML, imgFallback, refreshSkins, setSkinMap, skinMapFromState, skinProfileId, icon, hydrateIcons,

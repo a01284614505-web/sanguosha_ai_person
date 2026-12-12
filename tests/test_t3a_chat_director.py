@@ -145,6 +145,7 @@ def test_human_reply_ignores_cooldown_and_gap_but_pick_prefers_recent_interactio
     async def scenario():
         await engine.submit_chat(0, "第一句")
         await settle()
+        gateway.reply = "接着说"
         await engine.submit_chat(0, "紧接着第二句")      # 假时钟没动，仍然回应
         await settle()
 
@@ -608,7 +609,8 @@ def test_chat_turn_never_writes_into_the_session_and_appends_one_temporary_tail(
     run(scenario())
     sent = gateway.calls[0]
     assert session["messages"] == before and session["l2_count"] == l2_before
-    assert sent["messages"][:-1] == before
+    assert [m["role"] for m in sent["messages"]] == ["system", "system", "user"]
+    assert all("局势一" not in m["content"] and "action_index" not in m["content"] for m in sent["messages"])
     tail = sent["messages"][-1]
     assert tail["role"] == "user" and "【聊天回合】" in tail["content"]
     assert tail["content"] not in [m["content"] for m in session["messages"]]
@@ -676,6 +678,7 @@ def test_ai_speech_still_obeys_the_five_lines_per_round_cap():
     async def scenario():
         for _ in range(8):
             clock.t += 100
+            gateway.reply = f"第{_}句"
             await engine.submit_chat(0, "再来")
             await settle(0.01)
 

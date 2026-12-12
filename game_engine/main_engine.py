@@ -21,6 +21,7 @@ from .rules_engine import RulesEngine
 from .ai_decision import AIDecision
 from .identity_system import IdentitySystem
 from .chat_director import ChatDirector, normalize_level
+from .table_persona import configure_persona
 from .token_usage import USAGE_KINDS, apply_usage, empty_bucket
 from .config_validator import normalize_ai, normalize_config
 from .deck_manager import DeckManager
@@ -109,6 +110,11 @@ class MainEngine:
         self.game_config = game_config
         self.game_state = GameState()
         self.game_state.init_game(game_config)
+        for player in self.game_state.players:
+            if player.is_ai:
+                player.ai_config = dict(player.ai_config or {})
+                player.ai_config.pop("_persona_draw", None)
+                configure_persona(player.ai_config, player.ai_config)
         self.stats = GameStats(self.game_state.players)
 
         # 行为账本（Stage T · T1）：只记公开行为，牌 / 技能结算确定目标处写入，AI 决策与局后日志读取。
@@ -465,6 +471,8 @@ class MainEngine:
                         "provider": p.ai_config.get("provider", "deepseek"),
                         "model": p.ai_config.get("model", "deepseek-chat"),
                         "api_url": p.ai_config.get("api_url", ""),
+                        "persona": p.ai_config.get("persona", "auto"),
+                        "persona_text": p.ai_config.get("persona_text", "") if viewer and viewer.id == 0 else "",
                         "temperature": p.ai_config.get("temperature", 0.8),
                         "thinking": bool(p.ai_config.get("thinking", False)),
                         "ai_id": p.ai_config.get("ai_id"),
@@ -2913,6 +2921,8 @@ class MainEngine:
         for key in allowed:
             if key in config:
                 player.ai_config[key] = config[key]
+        if "persona" in config:
+            configure_persona(player.ai_config, config)
         if config.get("api_key"):
             player.ai_config["api_key"] = config["api_key"]
         try:
@@ -2925,6 +2935,8 @@ class MainEngine:
             reset(player.id)
         return {
             "player_id": player.id,
+            "persona": player.ai_config.get("persona", "auto"),
+            "persona_text": player.ai_config.get("persona_text", ""),
             "provider": player.ai_config.get("provider", "deepseek"),
             "model": player.ai_config.get("model", "deepseek-chat"),
             "api_url": player.ai_config.get("api_url", ""),

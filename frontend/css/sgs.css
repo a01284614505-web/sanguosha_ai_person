@@ -756,3 +756,21 @@ dialog.sgs-dialog[open] { animation: dlg-in .18s var(--ease); }
 }
 
 .card img.card-paint { width:64%; object-fit:contain; pointer-events:none; }
+
+/* 暖纸主题下大厅和结算共用同一张纸质身份卡。 */
+:root[data-theme="light"] .idcard-panel {
+    background: linear-gradient(#fffaf0, #f6ead2);
+    border-color: var(--gold);
+}
+:root[data-theme="light"] .id-card {
+    background: radial-gradient(ellipse at 50% 42%, #fffdf6, #f3e3c2 75%, #e1c28e);
+    box-shadow: 0 0 0 1px #b9935a, 0 3px 9px rgba(90,60,20,.18);
+}
+:root[data-theme="light"] .id-card.chosen { box-shadow: 0 0 0 2px #a76f29, 0 3px 10px rgba(116,72,23,.25); }
+:root[data-theme="light"] .idc-frame > circle:first-of-type,
+:root[data-theme="light"] .idc-frame > path:last-child { fill: #fff4dc; }
+:root[data-theme="light"] .id-card .idc-face,
+:root[data-theme="light"] .id-card .idc-label { color: #743717; text-shadow: none; }
+:root[data-theme="light"] .id-card.chosen.id-rebel .idc-face { color: #36612a; }
+:root[data-theme="light"] .id-card.chosen.id-spy .idc-face { color: #334d80; }
+:root[data-theme="light"] .idcard-choices .seal[aria-checked="true"] { outline-color: #94551e; }

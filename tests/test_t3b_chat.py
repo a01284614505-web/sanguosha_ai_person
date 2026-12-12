@@ -163,6 +163,7 @@ def test_dead_ai_selection_and_one_line_per_round(enabled):
             await flush(engine, clock)
         assert len(gateway.calls) == int(enabled)
         engine.game_state.round_number += 1
+        gateway.reply = "又轮到我了？"
         await engine.submit_chat(0, "二号再说")
         await flush(engine, clock)
         entries = [e for e in engine.table_chat if e["kind"] == "spectator"]

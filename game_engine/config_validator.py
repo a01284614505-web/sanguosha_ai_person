@@ -2,6 +2,7 @@
 '''开局配置规范化：所有游戏域校验均由引擎拥有。'''
 import copy
 import os
+from .table_persona import configure_persona
 from .chat_director import DEFAULT_CHAT_LEVEL, normalize_level
 from .deck_manager import DECKS, DeckManager
 from .hero_draft import supports_hero_draft
@@ -11,6 +12,7 @@ from .runtime_paths import asset_root, embedded
 DEFAULT_API_KEY = os.getenv("SANGUOSHA_DEFAULT_API_KEY", "")
 def normalize_ai(raw_ai, use_default=True):
     ai = copy.deepcopy(raw_ai or {})
+    configure_persona(ai, raw_ai or {}, draw=False)
     ai["name"] = ai.get("name") or "AI玩家"
     ai["provider"] = (ai.get("provider") or "deepseek").lower()
     ai["model"] = ai.get("model") or "deepseek-chat"

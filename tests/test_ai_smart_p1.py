@@ -57,7 +57,7 @@ def test_block_is_private_logged_and_corrected_once_next_chat(caplog):
     prompt = e.chat_director.build_tail(p, "复核")
     assert "你上一句因与引擎记录矛盾未发出" in prompt
     assert "你上一句因与引擎记录矛盾未发出" not in e.chat_director.build_tail(p, "下一句")
-    assert '"intent"' in prompt and prompt.index('"intent"') < prompt.index('"say"')
+    assert '"intent"' not in prompt and '"say"' in prompt
     assert "全桌" in prompt and "跳假身份" in prompt and "不能歪曲公开事实" in prompt
     record = build_game_log(e, {}, include_thinking=False)
     assert record["blocked_chat"][0]["actual"] == 0

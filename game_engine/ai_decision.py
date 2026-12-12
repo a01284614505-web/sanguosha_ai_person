@@ -17,6 +17,7 @@ from .runtime_paths import asset_root, writable_root
 from .card_table import CARD_TABLE, card_label
 from .card_text import CARD_TEXT, NATURE_CARD_TEXT
 from . import hero_draft
+from .table_persona import decision_style
 from .hero_registry import HeroRegistry
 from .mode_registry import get_mode, identity_name
 from .protocol import PROVIDERS
@@ -510,6 +511,7 @@ class AIDecision:
             + card_knowledge.prompt_block(self.engine, player)
             + peixiu.prompt_suffix(self.engine, player)
             + evaluation
+            + decision_style(player)
         )
 
     async def _direct_play_prompt(self, player, actions):
