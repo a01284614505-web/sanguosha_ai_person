@@ -141,6 +141,7 @@ def dump_engine(engine) -> Dict[str, Any]:
             "loss_batches": engine.skill_manager._loss_batches,
             "skip_phases": engine.phase_controller.skip_phases,
         }),
+        "position_memory": engine.position_memory.dump(),
         "ledger": {"seq": engine.ledger._seq, "entries": engine.ledger.snapshot()},
         "notes": _encode({key: getattr(engine.notes, key) for key in (
             "_notes", "_frozen", "_death_round", "_review", "high_guess_events",
@@ -253,6 +254,8 @@ def restore_engine(payload: Dict[str, Any], engine_class):
     engine.phase_controller.skip_phases = runtime["skip_phases"]
     engine.ledger.entries = [LedgerEntry(**row) for row in payload["ledger"]["entries"]]
     engine.ledger._seq = int(payload["ledger"]["seq"])
+    engine.position_memory.load(payload.get("position_memory") or {})
+    engine._observe_position()
     notes = _decode(payload["notes"], cards, players)
     for key, value in notes.items(): setattr(engine.notes, key, value)
     ai_state = _decode(payload.get("ai_decision") or {"$dict": []}, cards, players)

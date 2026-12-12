@@ -11,6 +11,7 @@ from test_ai_smart_p0 import make_engine
 
 def test_notes_required_complete_and_diagnostics_do_not_block_actions(caplog):
     e = make_engine()
+    e.game_config["ai_ablation"] = {"global_evaluation": False}
     ai, p = e.ai_decision, e.game_state.players[1]
     prompt = ai.build_decision_turn_message(p, [{"type": "end_phase"}])
     assert "notes 必填" in prompt and "每轮重新看证据" in prompt

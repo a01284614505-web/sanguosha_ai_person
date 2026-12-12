@@ -303,8 +303,9 @@ def test_notes_block_sits_after_ledger_and_chat_and_before_legal_actions():
     assert "1号：主公（已公开，引擎填写，不可改）" in msg
 
 
-def test_json_example_includes_notes_and_asks_only_for_changes():
+def test_legacy_json_example_requires_full_notes():
     engine = make_engine()
+    engine.game_config["ai_ablation"] = {"global_evaluation": False}
     msg = decision_message(engine, players(engine)[1])
     assert '"notes": {"3": {"guess": "rebel", "conf": "高", "why": "两次杀主公"}}' in msg
     assert "notes 必填" in msg and "每轮重新看证据" in msg and "20字" in msg

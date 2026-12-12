@@ -39,6 +39,7 @@ def test_public_conditions_exclude_inapplicable_advice_without_using_hidden_role
 
 def test_real_two_request_order_initial_thought_has_no_examples_and_only_final_choice_is_applied(tmp_path):
     e = make_engine()
+    e.game_config["llm_reflection"] = True
     p = e.game_state.players[1]
     ai = e.ai_decision
     p.ai_config["api_key"] = "fake-p4-key"
@@ -73,6 +74,7 @@ def test_real_two_request_order_initial_thought_has_no_examples_and_only_final_c
 
 def test_single_option_or_rule_ai_skips_extra_deliberation_and_failure_has_no_retry_loop(tmp_path):
     e = make_engine()
+    e.game_config["llm_reflection"] = True
     p, ai = e.game_state.players[1], e.ai_decision
     p.ai_config["api_key"] = "fake-p4-key"
     ai.cache_stats_path = str(tmp_path / "cache.jsonl")

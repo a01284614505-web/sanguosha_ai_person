@@ -27,6 +27,7 @@ from .deck_manager import DeckManager
 from .game_stats import GameStats, record_stat
 from .effect_context import EffectContext
 from .behavior_ledger import BehaviorLedger
+from . import global_evaluation
 from .cognitive_notes import CognitiveNotes
 from .seats import seat_of
 from .chat_facts import contradiction
@@ -112,6 +113,8 @@ class MainEngine:
 
         # 行为账本（Stage T · T1）：只记公开行为，牌 / 技能结算确定目标处写入，AI 决策与局后日志读取。
         self.ledger = BehaviorLedger()
+        self.position_memory = global_evaluation.PositionMemory()
+        self._observe_position()
         # 认知笔记（Stage T · T2）：每个模型 AI 一份，独立于会话窗口；cheat_mode 局才会下发给前端。
         self.notes = CognitiveNotes(self)
         self._notes_round = None
@@ -232,12 +235,22 @@ class MainEngine:
         self.handlers[event_type] = handler
 
     async def emit(self, event_type: str, **data):
+        # Never read event payloads (private choices, chat and animation data).
+        if event_type in (ENGINE_EVENT.CARD_MOVE, ENGINE_EVENT.SELECTION_RESULT,
+                          ENGINE_EVENT.STATE_CHANGED, ENGINE_EVENT.EVENT_NOTIFICATION,
+                          ENGINE_EVENT.ACTION_RESULT, ENGINE_EVENT.GAME_END):
+            self._observe_position()
         handler = self.handlers.get(event_type)
         if handler:
             try:
                 await handler(**data)
             except Exception as exc:
                 logger.info(f"[事件异常] {event_type}: {exc}")
+
+    def _observe_position(self):
+        memory = getattr(self, "position_memory", None)
+        if memory is not None and global_evaluation.enabled(self):
+            memory.observe(self)
 
     def next_log_seq(self) -> int:
         """局后日志里时间线、聊天、思考共用的先后序号，用来按发生顺序穿插展示。"""
@@ -569,6 +582,9 @@ class MainEngine:
             if self.hero_draft_mode == "standard":
                 # 身份已分完、武将未定：从这里开始状态快照里带"选将中"，直到 _draft_heroes 结束。
                 self._draft = {"stage": "lord", "lord_id": first_player.id, "pending": set()}
+        if not self._restored_from_checkpoint:
+            # Lord bonus and initial deal are the baseline, not a tactical swing.
+            self.position_memory = global_evaluation.PositionMemory()
         needs_draft = self._draft is not None
         await self.emit(ENGINE_EVENT.STATE_CHANGED, state=self.serialize(viewer_id=None))
 
@@ -2689,6 +2705,11 @@ class MainEngine:
         return actions
 
     async def execute_action(self, player: Player, action: Dict, target_ids: List = None) -> bool:
+        result = await self._resolve_action(player, action, target_ids)
+        self._observe_position()
+        return result
+
+    async def _resolve_action(self, player, action, target_ids):
         if self.game_aborted or player != self.game_state.current_player or not player.alive:
             return False
         player.flags.pop("jijiang_unanswered", None)

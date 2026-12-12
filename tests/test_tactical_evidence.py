@@ -164,6 +164,7 @@ def test_model_can_take_or_decline_the_risk_even_after_tool_result(query, expect
             index = next(i for i, a in enumerate(actions) if a["type"] == "end_phase")
         reply = json.dumps({"action_index": index, "reasoning": "争取击杀" if attack else "留红救主",
                             "target_ids": [3] if attack else []})
+        e.game_config["llm_reflection"] = True
         calls = AsyncMock(side_effect=([json.dumps({"tactical_query": {"target_seat": 3}})] if query else []) + [reply])
         with patch("game_engine.ai_decision.select_examples", return_value=[]), patch.object(e.ai_decision, "_call_with_session", calls):
             decision = await e.ai_decision.make_decision(hua, actions)
@@ -309,6 +310,7 @@ def test_reflection_keeps_first_estimate_independent_and_caps_model_calls():
         hua.ai_config["api_key"] = "offline-stub"
         actions = e.get_available_actions(hua)
         double_query = json.dumps({"tactical_query": {"target_seat": 3}})
+        e.game_config["llm_reflection"] = True
         calls = AsyncMock(side_effect=[double_query, double_query])
         with patch("game_engine.ai_decision.select_examples", return_value=["example"]), \
                 patch("game_engine.ai_decision.examples_prompt", return_value="示例"), \

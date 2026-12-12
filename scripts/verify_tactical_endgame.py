@@ -183,7 +183,7 @@ async def report(model=None, provider="deepseek", samples=1):
                 actor.ai_config.update(model=model, provider=provider, api_key=api_key, temperature=0,
                                        api_url=os.environ.get("SANGUOSHA_TACTICS_API_URL", ""))
                 engine.ai_decision.rng = random.Random(seed)
-                engine.game_config["ai_ablation"] = {"tactical_history": True, "tactical_evidence": enabled, "live_card_knowledge": False}
+                engine.game_config["ai_ablation"] = {"global_evaluation": False, "tactical_history": True, "tactical_evidence": enabled, "live_card_knowledge": False}
                 start = time.perf_counter()
                 choices = engine.get_available_actions(actor)
                 decision = await engine.ai_decision.make_decision(actor, choices)

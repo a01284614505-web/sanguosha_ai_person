@@ -7,6 +7,7 @@ from test_ai_smart_p0 import make_engine
 
 def test_deliberation_contract_puts_analysis_and_plan_before_choice():
     e = make_engine()
+    e.game_config["ai_ablation"] = {"global_evaluation": False}
     p = e.game_state.players[1]
     msg = e.ai_decision.build_decision_turn_message(p, [{"type": "end_phase"}])
     example_line = next(line for line in msg.splitlines() if line.startswith('{"situation"'))

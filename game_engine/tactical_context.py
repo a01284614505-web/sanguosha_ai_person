@@ -2,6 +2,10 @@
 from .seats import seat_of
 
 GOALS = {
+    "team_a": "保护A队队友，消灭全部B队成员。",
+    "team_b": "保护B队队友，消灭全部A队成员。",
+    "landlord": "击败两名农民，避免被连续集火。",
+    "farmer": "与另一名农民协作，击败地主。",
     "lord": "你与忠臣要消灭反贼和内奸；你阵亡则输。活下去，并让忠臣从行动证据认出敌人；口头跳忠也可能是欺骗。",
     "loyalist": "你要保护主公并消灭反贼与内奸；主公阵亡则输。认清谁是谁，比急于出手更重要；用行动争取主公信任。",
     "rebel": "主公阵亡你就赢，反贼全灭会失去机会。主公血少、同伴活着都让你接近胜利；隐藏身份能减少主忠集火的机会，也可以为一波取胜主动亮牌。",
@@ -18,6 +22,8 @@ RISK_GUIDANCE = (
 
 
 def goal_block(player):
+    if player.identity in ("team_a", "team_b", "landlord", "farmer"):
+        return "【你的目标与代价】\n" + GOALS[player.identity] + "阵营公开，各人手牌保密。\n"
     return "【你的目标与代价】\n" + GOALS.get(player.identity, "依据你的身份争取胜利。") + (
         "\n只有你知道自己的隐藏身份，主公和已揭示身份全桌知道；各人只知道自己的手牌。"
         "你可以说谎、诈唬、冒险，也可以不按常规；公开动作会影响别人对你身份的判断。"

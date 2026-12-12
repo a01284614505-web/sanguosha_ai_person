@@ -20,6 +20,7 @@ from . import hero_draft
 from .hero_registry import HeroRegistry
 from .mode_registry import get_mode, identity_name
 from .protocol import PROVIDERS
+from . import global_evaluation
 from .public_situation import (
     build_private_situation,
     build_public_situation,
@@ -353,6 +354,17 @@ class AIDecision:
     def push_user(self, player, content: str) -> List[Dict]:
         """追加一条 L2 局势消息，返回本次要发送的完整消息列表。"""
         session = self.get_session(player)
+        if "【全局推演】" in content:
+            # Drop stale rankings from the model window, retaining replies and outcomes.
+            # Replace rather than mutate so calls already captured remain reproducible.
+            for i in range(len(session["messages"])-1, session["prefix_len"]-1, -1):
+                message = session["messages"][i]
+                if message.get("role") != "user":
+                    continue
+                before, marker, tail = message["content"].partition("\n【全局推演】")
+                if marker and "\n【推演结束】" in tail:
+                    session["messages"][i] = {**message, "content": before + tail.split("\n【推演结束】", 1)[1]}
+                    break
         self.maybe_compress(session)
         session["messages"].append({"role": "user", "content": content})
         session["l2_count"] += 1
@@ -475,11 +487,15 @@ class AIDecision:
                 hits.append(f"阶段规则：{phase}")
         return hits
 
-    def _authoritative_situation_block(self, player) -> str:
+    def _authoritative_situation_block(self, player, *, actions=(), request=None) -> str:
         """Build the one current-state view shared by play/response/choice."""
         public = build_public_situation(self.engine)
         private = build_private_situation(self.engine, player)
         self.last_situation_versions[player.id] = public["state_version"]
+        evaluation = ""
+        memory = getattr(self.engine, "position_memory", None)
+        if memory is not None and global_evaluation.enabled(self.engine):
+            evaluation = memory.evaluate(self.engine, player, public, actions, request)
         history = ""
         if tactical_evidence.history_enabled(self.engine):
             history = (tactical_evidence.history_block(self.engine.game_state)
@@ -493,6 +509,7 @@ class AIDecision:
             + history
             + card_knowledge.prompt_block(self.engine, player)
             + peixiu.prompt_suffix(self.engine, player)
+            + evaluation
         )
 
     async def make_decision(self, player, available_actions: List[Dict]) -> Dict:
@@ -508,6 +525,13 @@ class AIDecision:
             # Lazy import: the optional rollout reuses the real engine and rule policy.
             from . import local_tactical_simulation as simulation
 
+            # One decision call by default. Keep the old two-stage experiment opt-in.
+            direct = global_evaluation.enabled(self.engine) and not (
+                self.engine.game_config.get("llm_reflection") or simulation.enabled(self.engine))
+            if direct:
+                prompt = self.build_decision_turn_message(player, available_actions)
+                response = await self._call_with_session(player, "decision", prompt)
+                return self.parse_ai_response(response, player, available_actions)
             examples = select_examples(self.engine, player, self.rng) if len(available_actions) > 1 and player.is_ai else []
             can_query = tactical_evidence.enabled(self.engine) and bool(tactical_evidence.slash_targets(available_actions))
             hint = "\n" + tactical_evidence.QUERY_HINT if can_query else ""
@@ -579,7 +603,7 @@ class AIDecision:
             situation = self.worldbook_manager.build_situation(player, self.engine.game_state, available_actions)
         else:
             situation = "内置世界书已在全局设置中关闭。"
-        situation = self._authoritative_situation_block(player) + "\n\n" + situation
+        situation = self._authoritative_situation_block(player, actions=available_actions) + "\n\n" + situation
 
         custom = self._custom_worldbook_text(player)
         if custom:
@@ -592,7 +616,8 @@ class AIDecision:
         notes_block = self._build_notes_block(player)
         output = {"situation": "谁强谁弱、谁在打谁，证据是什么"}
         notes_rule = ""
-        if notes_block:
+        compact = global_evaluation.enabled(self.engine) and not reflection_only
+        if notes_block and not compact:
             output["notes"] = {"3": {"guess": "rebel", "conf": "高", "why": "两次杀主公"}}
             unknown_seats = [str(seat_of(self.engine.game_state, p.id)) for p in self.engine.game_state.players
                              if p.id != player.id and not p.identity_revealed]
@@ -608,6 +633,10 @@ class AIDecision:
             output.pop("target_ids")
             output.pop("action_index")
         evidence = "" if reflection_only else tactical_evidence.decision_block(self.engine, player, available_actions)
+        if compact:
+            output = {"reasoning": "一句话说明取舍", "target_ids": [], "action_index": 0}
+            notes_rule = ('可选 plan={"style":"打法","why":"原因"}。身份判断有变化可补充'
+                          ' notes={"3":{"guess":"rebel","conf":"高","why":"证据"}}。') if notes_block else ""
         json_example = json.dumps(output, ensure_ascii=False)
         choice_instruction = ("【独立判断阶段】先只写自己的局势判断、笔记与打算，稍后再给老玩家示例；本次不选择操作。"
                               if reflection_only else "按下列字段顺序输出JSON，先想后选，action_index 放最后，target_ids 填合法目标的座位号：")
@@ -618,7 +647,7 @@ class AIDecision:
 合法操作列表（索引从0开始）：
 {chr(10).join(action_lines)}
 
-谁最可能是你的敌人？证据是什么？如果你是主公会怀疑谁？这一步别人会怎样解读？
+优先当前状态和近期变化，结合胜利条件选择；可否决估分，尤其注意未建模技能。
 {choice_instruction}
 {json_example}
 {RISK_GUIDANCE if len(available_actions) > 1 else "简述选择理由。"}{notes_rule}"""
@@ -659,6 +688,8 @@ class AIDecision:
             notes = getattr(self.engine, "notes", None)
             if notes is None or not getattr(player, "is_ai", False):
                 return
+            if global_evaluation.enabled(self.engine) and "notes" not in payload:
+                return
             raw = payload.get("notes")
             result = notes.update(player.id, raw)
             missing = "notes" not in payload or not isinstance(raw, dict)
@@ -670,7 +701,7 @@ class AIDecision:
                           "missing": missing, "rejected": rejected,
                           "missing_seats": [seat_of(self.engine.game_state, pid) for pid in sorted(uncovered)]}
             self.notes_diagnostics.append(diagnostic)
-            if missing or rejected or uncovered:
+            if missing or rejected or (uncovered and not global_evaluation.enabled(self.engine)):
                 logger.warning("认知笔记：%s 本次笔记%s；被丢弃 %d 条；未覆盖座位 %s", player.name,
                                "缺失" if missing else "已写入", rejected, diagnostic["missing_seats"])
         except Exception as exc:  # noqa: BLE001 - notes 永远不能拖垮出牌
@@ -1101,7 +1132,7 @@ class AIDecision:
             situation = self.worldbook_manager.build_situation(player, self.engine.game_state, [])
         else:
             situation = "内置世界书已在全局设置中关闭。"
-        situation = self._authoritative_situation_block(player) + "\n\n" + situation
+        situation = self._authoritative_situation_block(player, request=request) + "\n\n" + situation
 
         options = request.get("options") or []
         option_lines = [f"{i}. {option_label(option)}" +
@@ -1547,7 +1578,7 @@ class AIDecision:
         visible = [{"index": i, "label": player_label(self.engine.game_state, option["player_id"])
                     if option.get("player_id") is not None else str(option.get("label", i))}
                    for i, option in enumerate(options)]
-        situation = self._authoritative_situation_block(player)
+        situation = self._authoritative_situation_block(player, request=request)
         prompt = (
             f"{situation}\n\n"
             "引擎负责合法性，请比较选项对胜利与资源的影响，再选择候选索引。\n"
