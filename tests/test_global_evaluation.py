@@ -130,3 +130,113 @@ def test_recent_evidence_outweighs_old_and_public_updates_without_a_model():
     ids, known = e.position_memory.public_key
     dist = e.position_memory.infer(MODE_REGISTRY[e.game_state.mode], ids, known)
     assert dist[b.id]["rebel"] > dist[a.id]["rebel"]
+
+
+def test_directional_evidence_and_reserve_on_the_luna_midgame():
+    # Same observed pattern as the midgame. No unrevealed role is an input.
+    e = table()
+    lord, actor, ally, unsure, guard = e.game_state.players
+    actor.identity = "rebel"
+    for a,b,kind in [(lord,ally,"hostile"), (ally,lord,"hostile"),
+                     (guard,lord,"protect"), (lord,ally,"protect"),
+                     (unsure,guard,"hostile"), (actor,guard,"hostile"),
+                     (guard,actor,"hostile"), (guard,unsure,"hostile"),
+                     (lord,ally,"hostile"), (lord,ally,"hostile"), (lord,unsure,"hostile")]:
+        e.ledger.record(1,a.id,b.id,kind,"公开行为")
+    board = e.position_memory.project(e,actor,build_public_situation(e))
+    assert board.roles[ally.id]["rebel"] > board.roles[unsure.id]["rebel"]
+    assert board.side[ally.id] > 0 > board.side[unsure.id]
+
+
+def test_paired_lookahead_is_private_reproducible_and_budgeted():
+    import random
+    from game_engine import decision_rollout
+    from tests.test_local_tactical_simulation import scene
+    e, p, _, c = scene(hand=[("杀","heart"),("杀","spade")],enemy=[("闪","heart")],
+                       rescuer=[("桃","heart")],top=[("酒","spade"),("杀","diamond")])
+    actions = e.get_available_actions(p)
+    def run():
+        board = e.position_memory.project(e,p,build_public_situation(e))
+        before = dump_engine(e)
+        rng = random.getstate()
+        with patch.object(e,"emit",side_effect=AssertionError("live event")), \
+             patch("game_engine.ai_decision.AIGateway.call_ai",side_effect=AssertionError("model")):
+            rows = asyncio.run(decision_rollout.compare(e,p,actions,board,samples=3))
+            assert rows and all(r[1]==3 for r in rows)
+            assert not asyncio.run(decision_rollout.compare(e,p,actions,board,seconds=0))
+        assert dump_engine(e)==before and rng==random.getstate()
+        return rows
+    first = run()
+    c.hand[0], e.game_state.deck[0] = e.game_state.deck[0], c.hand[0]
+    c.identity,e.game_state.players[3].identity = e.game_state.players[3].identity,c.identity
+    assert first == run()
+
+
+def test_fanjian_suit_probability_and_distinct_costs():
+    from tests.test_local_tactical_simulation import scene
+    e,p,t,_ = scene(hero="zhouyu",hand=[("杀","club"),("闪","heart")],enemy=[("杀","club")])
+    actions = e.get_available_actions(p)
+    board = e.position_memory.project(e,p,build_public_situation(e))
+    offers = [a for a in actions if a.get("skill_name") == "反间"]
+    assert len(offers)==2
+    assert "100%" in board.score(offers[0],[t.id])[1]
+    assert "0%" in board.score(offers[1],[t.id])[1]
+    assert len([r for r in board.shortlist(actions)[0] if "反间" in r.reason]) == 1
+
+
+def test_views_precomputed_and_actor_signal_not_learned_from_hidden_roles():
+    e = table("8人身份局")
+    state = e.game_state
+    lord, viewer, ally, other = state.players[:4]
+    e.ledger.record(1, other.id, lord.id, "hostile", "杀")
+    e._observe_position()
+    memory = e.position_memory
+    ids, known = memory.public_key
+    for i in range(1,8):
+        for role in ("rebel","spy","loyalist"):
+            key = (state.mode,ids,known[:i]+(role,)+known[i+1:])
+            assert memory.cache[key][ids[i]][role] == pytest.approx(1)
+    menu = [{"type":"play_card","card":{"name":"杀"},"valid_targets":[lord.id]},
+            {"type":"end_phase"}]
+    before = report(e,actions=menu)
+    assert "策略假设" in before and "后约" in before
+    ally.identity,other.identity = other.identity,ally.identity
+    assert report(e,actions=menu)==before
+    assert len(e.ledger.entries)==1
+
+
+def test_negative_hp_rescue_and_skill_prompt():
+    e = table("2v2")
+    target = e.game_state.players[3]
+    target.hp = -1
+    req = {"kind":"dying","requested_name":"桃","context":{"target":{"id":target.id}}}
+    assert "尚需2点回复" in report(e,request=req)
+    req = {"kind":"confirm","skill_name":"遗计"}
+    assert "发动可补资源" in report(e,request=req)
+
+
+def test_eight_seat_harvest_branch_and_real_gateway_budget():
+    from scripts.compare_global_decisions import Budget, match
+    gateway = AsyncMock(return_value=('{"action_index":2,"target_ids":[6]}',{}))
+    with patch.dict("os.environ", SANGUOSHA_TACTICS_API_KEY="offline-test",
+                   SANGUOSHA_TACTICS_API_URL="https://example.invalid/v1"), \
+         patch("game_engine.ai_decision.AIGateway.call_ai",gateway):
+        row = asyncio.run(match("8人身份局",2001,True,Budget(1),"offline",5,1))
+    assert row["calls"] == 1 and row["invalid"] == 0
+    assert row["plays"][0]["paired"]
+    assert row["plays"][0]["delta_hp_hand"][1] == [1,-1]
+    assert "offline-test" not in json.dumps(row)
+
+
+def test_skill_cost_lines_bind_action_number_to_card_not_hand_index():
+    from tests.test_local_tactical_simulation import scene
+    e,p,_,_ = scene(hero="huatuo",hand=[("杀","club"),("朱雀羽扇","diamond")])
+    p.hp=2
+    menu=e.get_available_actions(p)
+    msg=e.ai_decision.build_decision_turn_message(p,menu)
+    for i,action in enumerate(menu):
+        if action.get("skill_name")=="青囊":
+            paid = p.hand[action["card_indices"][0]]
+            expected = "弃黑【杀】，余牌红【朱雀羽扇】" if paid.name=="杀" else "弃红【朱雀羽扇】，余牌黑【杀】"
+            assert f"选 action_index={i} 将{expected}" in msg
+    assert "本阶段不能再青囊" in msg

@@ -1,0 +1,314 @@
+[
+  {
+    "mode": "5人身份局",
+    "seed": 1228,
+    "arm": "old",
+    "driver": "gpt-6-luna",
+    "invalid": 0,
+    "plays": [
+      {
+        "turn": 8,
+        "menu_size": 5,
+        "paired": false,
+        "action": "青囊",
+        "targets": [
+          1
+        ],
+        "index": 2,
+        "settled": true,
+        "delta_hp_hand": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            -1
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "target_seats": [
+          4
+        ],
+        "target_roles": [
+          "rebel"
+        ]
+      },
+      {
+        "turn": 8,
+        "menu_size": 2,
+        "paired": false,
+        "action": "end_phase",
+        "targets": [],
+        "index": 1,
+        "settled": true,
+        "target_seats": [],
+        "target_roles": []
+      }
+    ],
+    "position": "c8917403a87571fe",
+    "role": "rebel",
+    "actor": 1,
+    "winner": "lord",
+    "turns": 38,
+    "calls": 4,
+    "usage": [
+      {
+        "prompt_tokens": 6502,
+        "cached_tokens": 6272,
+        "completion_tokens": 717
+      },
+      {
+        "prompt_tokens": 10545,
+        "cached_tokens": null,
+        "completion_tokens": 515
+      },
+      {
+        "prompt_tokens": 6847,
+        "cached_tokens": null,
+        "completion_tokens": 589
+      },
+      {
+        "prompt_tokens": 11135,
+        "cached_tokens": 6656,
+        "completion_tokens": 381
+      }
+    ]
+  },
+  {
+    "mode": "5人身份局",
+    "seed": 1228,
+    "arm": "new",
+    "driver": "gpt-6-luna",
+    "invalid": 0,
+    "plays": [
+      {
+        "turn": 8,
+        "menu_size": 5,
+        "paired": true,
+        "action": "青囊",
+        "targets": [
+          4
+        ],
+        "index": 2,
+        "cost": [
+          "杀"
+        ],
+        "settled": true,
+        "delta_hp_hand": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -1
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "target_seats": [
+          2
+        ],
+        "target_roles": [
+          "rebel"
+        ]
+      },
+      {
+        "turn": 8,
+        "menu_size": 2,
+        "paired": true,
+        "action": "end_phase",
+        "targets": [],
+        "index": 1,
+        "settled": true,
+        "target_seats": [],
+        "target_roles": []
+      }
+    ],
+    "position": "c8917403a87571fe",
+    "role": "rebel",
+    "actor": 1,
+    "winner": "lord",
+    "turns": 40,
+    "calls": 2,
+    "usage": [
+      {
+        "prompt_tokens": 6897,
+        "cached_tokens": 3072,
+        "completion_tokens": 288
+      },
+      {
+        "prompt_tokens": 9859,
+        "cached_tokens": null,
+        "completion_tokens": 66
+      }
+    ]
+  },
+  {
+    "mode": "8人身份局",
+    "seed": 2001,
+    "arm": "old",
+    "driver": "gpt-6-luna",
+    "invalid": 0,
+    "plays": [
+      {
+        "turn": 5,
+        "menu_size": 6,
+        "paired": false,
+        "action": "青囊",
+        "targets": [
+          1
+        ],
+        "index": 2,
+        "settled": true,
+        "delta_hp_hand": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            -1
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "target_seats": [
+          6
+        ],
+        "target_roles": [
+          "rebel"
+        ]
+      }
+    ],
+    "position": "1cc48958b004323e",
+    "role": "rebel",
+    "actor": 1,
+    "winner": "lord",
+    "turns": 37,
+    "calls": 2,
+    "usage": [
+      {
+        "prompt_tokens": 7981,
+        "cached_tokens": null,
+        "completion_tokens": 810
+      },
+      {
+        "prompt_tokens": 9079,
+        "cached_tokens": null,
+        "completion_tokens": 522
+      }
+    ]
+  },
+  {
+    "mode": "8人身份局",
+    "seed": 2001,
+    "arm": "new",
+    "driver": "gpt-6-luna",
+    "invalid": 0,
+    "plays": [
+      {
+        "turn": 5,
+        "menu_size": 6,
+        "paired": true,
+        "action": "八卦阵",
+        "targets": [],
+        "index": 0,
+        "settled": true,
+        "delta_hp_hand": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            -1
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "target_seats": [],
+        "target_roles": []
+      }
+    ],
+    "position": "1cc48958b004323e",
+    "role": "rebel",
+    "actor": 1,
+    "winner": "rebel",
+    "turns": 41,
+    "calls": 1,
+    "usage": [
+      {
+        "prompt_tokens": 8488,
+        "cached_tokens": null,
+        "completion_tokens": 103
+      }
+    ]
+  }
+]

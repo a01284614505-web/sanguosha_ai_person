@@ -78,7 +78,7 @@ def _branches(actions, query, seats):
     return rows
 
 
-def _capture(engine, viewer):
+def _capture(engine, viewer, *, allow_relaxed=False):
     state = engine.game_state
     if (state.current_player is None or state.current_player.id != viewer.id
             or state.current_phase is not Phase.PLAY or engine.game_aborted
@@ -87,7 +87,7 @@ def _capture(engine, viewer):
         raise Unsupported
     view = card_knowledge.current_view(state, viewer.id)
     # Unknown skill-arranged order and rank-selected pools are not a uniform deck.
-    if view is None or view.ordered_by_skill or view.degraded or len(state.players) > 8:
+    if view is None or view.ordered_by_skill or (view.degraded and not allow_relaxed) or len(state.players) > 8:
         raise Unsupported
     flags = PUBLIC_FLAGS
     players = [Player(p.id, p.name, hero={key: (p.hero or {}).get(key) for key in ('id', 'name', 'faction')},

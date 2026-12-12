@@ -487,15 +487,15 @@ class AIDecision:
                 hits.append(f"阶段规则：{phase}")
         return hits
 
-    def _authoritative_situation_block(self, player, *, actions=(), request=None) -> str:
+    def _authoritative_situation_block(self, player, *, actions=(), request=None, projection=None) -> str:
         """Build the one current-state view shared by play/response/choice."""
-        public = build_public_situation(self.engine)
+        public, board = projection or (build_public_situation(self.engine), None)
         private = build_private_situation(self.engine, player)
         self.last_situation_versions[player.id] = public["state_version"]
         evaluation = ""
         memory = getattr(self.engine, "position_memory", None)
         if memory is not None and global_evaluation.enabled(self.engine):
-            evaluation = memory.evaluate(self.engine, player, public, actions, request)
+            evaluation = memory.evaluate(self.engine, player, public, actions, request, board=board)
         history = ""
         if tactical_evidence.history_enabled(self.engine):
             history = (tactical_evidence.history_block(self.engine.game_state)
@@ -511,6 +511,26 @@ class AIDecision:
             + peixiu.prompt_suffix(self.engine, player)
             + evaluation
         )
+
+    async def _direct_play_prompt(self, player, actions):
+        """Keep the deterministic evaluation even if an optional branch cannot run."""
+        memory = getattr(self.engine, "position_memory", None)
+        public = build_public_situation(self.engine)
+        board = memory.project(self.engine, player, public) if memory else None
+        prompt = self.build_decision_turn_message(player, actions, projection=(public, board))
+        if (self.engine.game_config.get("ai_ablation") or {}).get("paired_rollout", True) is False:
+            return prompt
+        if "【推演结束】" not in prompt or len(actions) < 2:
+            return prompt
+        try:
+            from . import decision_rollout
+            results = await decision_rollout.compare(self.engine, player, actions, board)
+            detail = decision_rollout.describe(self.engine.game_state, results)
+            if detail:
+                prompt = prompt.replace("【推演结束】", detail+"【推演结束】", 1)
+        except Exception as exc:
+            logger.warning("配对试演不可用，保留全局评估 %s", type(exc).__name__)
+        return prompt
 
     async def make_decision(self, player, available_actions: List[Dict]) -> Dict:
         api_key = player.ai_config.get("api_key", "")
@@ -529,7 +549,7 @@ class AIDecision:
             direct = global_evaluation.enabled(self.engine) and not (
                 self.engine.game_config.get("llm_reflection") or simulation.enabled(self.engine))
             if direct:
-                prompt = self.build_decision_turn_message(player, available_actions)
+                prompt = await self._direct_play_prompt(player, available_actions)
                 response = await self._call_with_session(player, "decision", prompt)
                 return self.parse_ai_response(response, player, available_actions)
             examples = select_examples(self.engine, player, self.rng) if len(available_actions) > 1 and player.is_ai else []
@@ -596,20 +616,25 @@ class AIDecision:
                 break
         return "\n".join(selected)
 
-    def build_decision_turn_message(self, player, available_actions: List[Dict], *, reflection_only=False) -> str:
+    def build_decision_turn_message(self, player, available_actions: List[Dict], *, reflection_only=False, projection=None) -> str:
         """L2 局势层：只含每次都变的内容，追加在会话窗口末尾。"""
         settings = self.engine.game_config.get("global_settings") or {}
         if settings.get("worldbook_enabled", True):
             situation = self.worldbook_manager.build_situation(player, self.engine.game_state, available_actions)
         else:
             situation = "内置世界书已在全局设置中关闭。"
-        situation = self._authoritative_situation_block(player, actions=available_actions) + "\n\n" + situation
+        situation = self._authoritative_situation_block(player, actions=available_actions, projection=projection) + "\n\n" + situation
 
         custom = self._custom_worldbook_text(player)
         if custom:
             situation += "\n\n" + custom
 
         action_lines = [f"{i}. {self.format_action(action, self.engine.game_state)}" for i, action in enumerate(available_actions)]
+        if global_evaluation.enabled(self.engine):
+            for i, action in enumerate(available_actions):
+                cost = global_evaluation.describe_cost(player, action)
+                if cost:
+                    action_lines[i] += f"。选 action_index={i} 将{cost}"
         # 区块顺序固定：行为账本（引擎事实）→ 发言（未验证）→（T2 起）本人判断。
         ledger_block = self._build_ledger_block()
         chat_block = self._build_table_chat_block(player)
