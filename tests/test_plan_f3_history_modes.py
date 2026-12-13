@@ -60,3 +60,34 @@ def test_eight_player_server_can_create_and_keep_all_seven_ai_profiles(tmp_path)
         await asyncio.gather(server.tasks[gid], return_exceptions=True)
 
     asyncio.run(scenario())
+
+
+def test_smaller_table_keeps_lobby_seventh_profile_and_does_not_steal_explicit_seats(tmp_path):
+    class Socket:
+        def __init__(self):
+            self.messages = []
+
+        async def send(self, raw):
+            self.messages.append(json.loads(raw))
+
+    async def scenario():
+        server = GameServer(history_path=tmp_path / "history.json",
+                            recovery_path=tmp_path / "recovery")
+        server.history.ai_players("mixed_profile", count=7)
+        server.history.update_ai_player("mixed_profile", "ai_7", name="七号老友")
+        socket = Socket()
+        await server.do_create(socket, {
+            "mode": "5人身份局", "profile_id": "mixed_profile",
+            "ais": [{"apiKey": "", "ai_id": ai_id} for ai_id in (None, "ai_7", "ai_1", "ai_7")],
+        })
+        gid = socket.messages[0]["game_id"]
+        task = server.tasks[gid]
+        try:
+            players = server.engines[gid].game_state.players[1:]
+            assert [p.ai_config["ai_id"] for p in players] == ["ai_2", "ai_7", "ai_1", "ai_4"]
+            assert players[1].name == "七号老友"
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(scenario())

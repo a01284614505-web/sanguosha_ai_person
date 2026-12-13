@@ -142,3 +142,30 @@ def test_finished_snapshot_replay_records_history_once(tmp_path):
     snapshot = dump_engine(engine)
     assert asyncio.run(resume_once(snapshot)) == 1
     assert asyncio.run(resume_once(snapshot)) == 1
+
+
+def test_eight_player_checkpoint_preserves_roster_public_memory_and_card_zones(tmp_path):
+    cfg = {**CONFIG, "mode": "8人身份局", "ais": [
+        {"name": f"AI{i}", "apiKey": "", "ai_id": f"ai_{i}"} for i in range(1, 8)
+    ]}
+    engine = MainEngine(MainEngine.normalize_config(cfg))
+    engine.game_id = "8fac"
+    assigned = engine.identity_system.assign_identities(
+        engine.game_state.players, engine.game_state.mode, {})
+    lord = assigned["lord"]
+    engine.game_state.current_player = lord
+    engine.game_state.current_player_index = engine.game_state.players.index(lord)
+    engine.game_state.round_anchor_index = engine.game_state.current_player_index
+    ally = assigned["loyalist"][0]
+    engine.ledger.record(1, ally.id, lord.id, "friendly", "桃")
+    engine._observe_position()
+    store = RecoveryStore(tmp_path)
+    store.save(engine)
+    restored = restore_engine(store.load("8fac"), MainEngine)
+    assert restored.game_state.mode == "8人身份局"
+    assert restored.game_state.current_player.id == lord.id
+    assert [p.ai_config["ai_id"] for p in restored.game_state.players[1:]] == [
+        f"ai_{i}" for i in range(1, 8)]
+    assert all(not p.ai_config["api_key"] for p in restored.game_state.players[1:])
+    assert restored.position_memory.dump() == engine.position_memory.dump()
+    assert sorted(all_physical_ids(restored)) == sorted(all_physical_ids(engine))

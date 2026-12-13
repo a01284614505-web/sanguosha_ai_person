@@ -121,7 +121,7 @@
             document.getElementById('syncBtn').addEventListener('click', () => this.syncAPIConfig());
 
             this.loadUserData();
-            this.loadProviders();
+            this.rosterReady = this.loadProviders();
             this.loadDecks();
             this.loadModes();
         }
@@ -149,22 +149,16 @@
                     document.getElementById('singleModeStatus').textContent = '本机游戏服务未提供可用模式。';
                     return;
                 }
-                start.disabled = false;
                 document.getElementById('singleModeStatus').textContent = '本机游戏服务已连接。';
                 if (!this.modes.some(mode => mode.id === this.selectedMode) || !OPEN_MODES.has(this.selectedMode)) {
                     const firstOpen = this.modes.find(mode => OPEN_MODES.has(mode.id));
                     this.selectedMode = (firstOpen || this.modes[0]).id;
                 }
-                const required = Math.max(...this.modes.map(mode => mode.ai_count));
-                SGS.fetchJSON('/api/ai-players?profile_id=' + encodeURIComponent(this.getProfileId()) + '&count=' + required)
-                    .then(roster => {
-                        if (roster && roster.success && Array.isArray(roster.players) && roster.players.length >= required) {
-                            this.aiRoster = roster.players;
-                            this.aiConfigs = [];
-                            this.restoreAIConfigs();
-                        } else this.ensureAIRosterCapacity(required);
-                    }).catch(() => this.ensureAIRosterCapacity(required))
-                    .finally(() => { this.renderModes(); this.renderGuests(); });
+                this.rosterReady.then(() => {
+                    this.renderModes();
+                    this.renderGuests();
+                    start.disabled = false;
+                });
             });
             socket.addEventListener('close', () => {
                 if (start.disabled) document.getElementById('singleModeStatus').textContent = '本机游戏服务不可用；仍可连接自建联机服务器。';
@@ -309,9 +303,14 @@
             const box = document.getElementById('freeDraft');
             const note = document.getElementById('freeDraftNote');
             if (!box) return;
+            supported = supported && this.activeMode()?.id !== '8人身份局';
             box.disabled = !supported;
-            if (!supported) box.checked = true;
-            else if (box.dataset.forced === '1') box.checked = false;
+            if (!supported) {
+                if (box.dataset.forced !== '1') box.dataset.previousChecked = String(box.checked);
+                box.checked = true;
+            } else if (box.dataset.forced === '1') {
+                box.checked = box.dataset.previousChecked === 'true';
+            }
             box.dataset.forced = supported ? '' : '1';
             note.textContent = supported ? '勾选后开局前在选将页任选武将；默认关闭，身份分完后按正式规则选将' : '此模式暂用自由选将';
         }
@@ -339,10 +338,12 @@
                 this.renderGuests();
             };
             const profileId = this.getProfileId();
-            Promise.allSettled([SGS.fetchJSON('/api/providers'), SGS.fetchJSON('/api/ai-players?profile_id=' + encodeURIComponent(profileId))]).then(results => {
+            return Promise.allSettled([SGS.fetchJSON('/api/providers'),
+                SGS.fetchJSON('/api/ai-players?profile_id=' + encodeURIComponent(profileId) + '&count=' + SEAT_NAMES.length)]).then(results => {
                 const providers = results[0].status === 'fulfilled' ? results[0].value : null;
                 const roster = results[1].status === 'fulfilled' ? results[1].value : null;
-                if (roster && roster.success && Array.isArray(roster.players) && roster.players.length === 4) this.aiRoster = roster.players;
+                if (roster && roster.success && Array.isArray(roster.players) && roster.players.length === SEAT_NAMES.length) this.aiRoster = roster.players;
+                else this.aiRoster.forEach(player => { player.localOnly = true; });
                 apply(providers && providers.providers, !!providers);
             });
         }
@@ -451,7 +452,7 @@
             row.innerHTML = this.assignments.slice(0, aiCount).map((aiId, i) => {
                 const a = this.aiConfigs.find(item => item.aiId === aiId) || this.aiConfigs[i];
                 const provider = this.providers.find(p => p.value === a.provider);
-                const hasKey = !!(a.apiKey && a.apiKey.trim());
+                const hasKey = active?.id !== '8人身份局' && !!(a.apiKey && a.apiKey.trim());
                 return '<div class="frame guest"><select class="ai-player-select" data-seat="' + i + '" aria-label="选择' + SEAT_NAMES[i] + '号位 AI 选手">' + this.aiRoster.map(player => '<option value="' + esc(player.id) + '"' + (player.id === aiId ? ' selected' : '') + '>' + esc(player.name) + '</option>').join('') + '</select><button type="button" class="guest-config" data-ai="' + i + '" aria-label="配置' + esc(a.name) + '">' +
                 '<span class="seat-no">' + SEAT_NAMES[i] + '</span>' +
                     '<span><strong>' + esc(a.name) + '</strong>' +
@@ -482,9 +483,9 @@
         // 弹窗顶部的席位标签，以及“同步给”勾选框（不包括当前席）。
         renderTabs() {
             const tabs = document.getElementById('aiTabs');
-            const activeCount = this.activeMode() ? this.activeMode().ai_count : 4;
-            tabs.innerHTML = this.aiConfigs.slice(0, activeCount).map((a, i) =>
-                '<button type="button" role="tab" aria-selected="' + (i === this.current) + '" data-tab="' + i + '">' + SEAT_NAMES[i] + '号位 · ' + esc(a.name) + '</button>').join('');
+            const seats = this.activeConfigIndices();
+            tabs.innerHTML = seats.map((index, seat) =>
+                '<button type="button" role="tab" aria-selected="' + (index === this.current) + '" data-tab="' + index + '">' + SEAT_NAMES[seat] + '号位 · ' + esc(this.aiConfigs[index].name) + '</button>').join('');
             tabs.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
                 this.saveCurrent();
                 this.current = Number(b.dataset.tab);
@@ -492,8 +493,14 @@
                 this.fillForm();
             }));
             const targets = document.getElementById('syncTargets');
-            targets.innerHTML = this.aiConfigs.slice(0, activeCount).map((a, i) => i === this.current ? '' :
-                '<label class="check"><input type="checkbox" data-sync-to="' + i + '"> ' + SEAT_NAMES[i] + '号位</label>').join('');
+            targets.innerHTML = seats.map((index, seat) => index === this.current ? '' :
+                '<label class="check"><input type="checkbox" data-sync-to="' + index + '"> ' + SEAT_NAMES[seat] + '号位</label>').join('');
+        }
+
+        activeConfigIndices() {
+            const count = this.activeMode()?.ai_count ?? 4;
+            return this.assignments.slice(0, count)
+                .map(id => this.aiConfigs.findIndex(a => a.aiId === id));
         }
 
         // 把当前席的配置填进表单。
@@ -562,7 +569,8 @@
             this.persistAIConfigs();
             this.renderGuests();
             this.renderTabs();
-            toast('已同步给 ' + targets.map(i => SEAT_NAMES[i] + '号位').join('、'));
+            const seats = this.activeConfigIndices();
+            toast('已同步给 ' + targets.map(i => SEAT_NAMES[seats.indexOf(i)] + '号位').join('、'));
         }
 
         // 整理成服务器 normalize_config 认识的格式（apiUrl / apiKey 会在引擎侧规范化）。

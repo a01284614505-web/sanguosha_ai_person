@@ -99,3 +99,40 @@ def test_same_board_old_policy_and_new_policy():
     assert decide(e, a) == [ally.id, 0]
     e.game_config["ai_ablation"]["public_policy"] = True
     assert decide(e, a) == [other.id, enemy.id]
+
+
+def test_virtual_slash_refuses_to_hit_only_confirmed_ally():
+    e, actor, ally, _, _ = position()
+    skill = {"type": "use_skill", "skill_name": "武圣", "variant": "as_sha",
+             "valid_targets": [ally.id], "requires_target": True}
+    end = {"type": "end_phase"}
+    assert e.ai_decision.simple_ai_decision(actor, [skill, end])["action"] == end
+
+
+def test_disabling_armor_pair_ranking_still_keeps_hostile_slash_target():
+    e = MainEngine(MainEngine.normalize_config({"mode": "2v2", "ais": [{}, {}, {}]}))
+    actor, enemy, ally, _ = e.game_state.players
+    actor.identity = ally.identity = "team_a"
+    enemy.identity = "team_b"
+    ally.identity_revealed = enemy.identity_revealed = True
+    ally.hp = 1  # The generic fallback would pick this low-HP ally.
+    e.game_config["ai_ablation"] = {"rule_slash_pairs": False}
+    slash = {"type": "play_card", "card": {"name": "杀"}, "requires_target": True,
+             "valid_targets": [ally.id, enemy.id]}
+    assert e.ai_decision.simple_ai_decision(actor, [slash, {"type": "end_phase"}])["target_ids"] == [enemy.id]
+
+
+def test_rule_ai_uses_peach_on_public_teammate_not_enemy_or_hidden_role():
+    for mode, n, role, hostile in (("2v2", 3, "team_a", "team_b"),
+                                   ("斗地主", 2, "farmer", "landlord")):
+        e = MainEngine(MainEngine.normalize_config({"mode": mode, "ais": [{} for _ in range(n)]}))
+        actor, teammate, enemy = e.game_state.players[:3]
+        actor.identity = teammate.identity = role
+        enemy.identity = hostile
+        teammate.identity_revealed = enemy.identity_revealed = True
+        req = {"kind": "dying", "context": {"target": teammate}, "options": [{"available": True}]}
+        assert e.ai_decision.simple_response_decision(actor, req) == 0
+        teammate.identity_revealed = False
+        assert e.ai_decision.simple_response_decision(actor, req) is None
+        req["context"]["target"] = enemy
+        assert e.ai_decision.simple_response_decision(actor, req) is None

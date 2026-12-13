@@ -509,31 +509,29 @@ class GameServer:
         if old_gid and old_gid in self.tasks and not self.tasks[old_gid].done():
             await self.send_error(ws, "当前连接已有正在运行的游戏")
             return
-        if old_gid:
-            self.ws_map.pop(ws, None)
-            if self.viewers.get(old_gid) is ws:
-                self._drop_game(old_gid)
         cfg = MainEngine.normalize_config(sanitize_client_config(raw_config), BASE_DIR)
         gid = uuid.uuid4().hex
         cfg["profile_id"] = validate_profile_id(cfg.get("profile_id") or f"guest_{gid}")
         cfg["player"]["title"] = (self.history.profile(cfg["profile_id"]).get("titles") or {}).get("equipped")
+        # A smaller table can still seat an alternate from the seven saved profiles.
+        selected_ids = [self.history._ai_id(ai.get("ai_id")) for ai in cfg["ais"]]
+        roster_size = max([len(cfg["ais"])] + [int(ai_id[3:]) for ai_id in selected_ids if ai_id])
         roster = {row["id"]: row for row in self.history.ai_players(
-            cfg["profile_id"], count=len(cfg["ais"]))}
+            cfg["profile_id"], count=roster_size)}
         used_ai_ids = set()
         for index, ai in enumerate(cfg["ais"], start=1):
-            ai_id = self.history._ai_id(ai.get("ai_id")) or f"ai_{index}"
-            if ai_id not in roster:
-                ai_id = f"ai_{index}"
-            if ai_id in used_ai_ids:
-                ai_id = next((f"ai_{candidate}" for candidate in range(1, len(cfg["ais"]) + 1)
-                              if f"ai_{candidate}" not in used_ai_ids), f"ai_{index}")
+            ai_id = selected_ids[index - 1]
+            if ai_id is None or ai_id in used_ai_ids:
+                available = (candidate for candidate in roster
+                             if candidate not in used_ai_ids and candidate not in selected_ids)
+                preferred = f"ai_{index}"
+                ai_id = (preferred if preferred not in used_ai_ids and preferred not in selected_ids
+                         else next(available))
             used_ai_ids.add(ai_id)
             account = roster[ai_id]
             ai["ai_id"] = ai_id
             ai["name"] = account["name"]
             ai["title"] = (account.get("titles") or {}).get("equipped")
-        await self._end_orphaned_games(cfg["profile_id"])
-        print(f"\n[创建] game_{gid} | 模式: {cfg['mode']} | 玩家: {cfg['player']['name']}")
         engine = MainEngine(cfg)
         engine.game_id = gid
         identity_card = cfg.get("identity_card") or {}
@@ -547,6 +545,13 @@ class GameServer:
             except (ValueError, OSError, RuntimeError) as exc:
                 await self.send_error(ws, f"身份卡使用失败: {exc}")
                 return
+        # Only retire the previous game once the replacement has passed admission.
+        if old_gid:
+            self.ws_map.pop(ws, None)
+            if self.viewers.get(old_gid) is ws:
+                self._drop_game(old_gid)
+        await self._end_orphaned_games(cfg["profile_id"])
+        print(f"\n[创建] game_{gid} | 模式: {cfg['mode']} | 玩家: {cfg['player']['name']}")
         self.engines[gid] = engine
         self.game_touched[gid] = time.time()
         engine.animation_metrics = self.animation_metrics.setdefault(gid, {

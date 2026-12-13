@@ -176,3 +176,25 @@ def test_restore_rejects_duplicate_physical_card_zone_reference():
     payload["state"]["deck"].append(hand_card_id)
     with pytest.raises(ValueError, match="duplicate|exactly once|card"):
         restore_engine(payload, MainEngine)
+
+
+def test_invalid_replacement_does_not_abort_disconnected_game(tmp_path):
+    async def scenario():
+        server = GameServer(history_path=tmp_path / "history.json",
+                            recovery_path=tmp_path / "recovery")
+        previous_socket = Socket()
+        old = make_engine("baaf1234")
+        attach(server, old, old.game_id, previous_socket)
+        server.ws_map.pop(previous_socket)
+        server.viewers.pop(old.game_id)
+        fresh = Socket()
+        await server.do_create(fresh, {
+            **CONFIG, "identity_card": {"use": True, "identity": "invalid_role"},
+        })
+        assert fresh.messages[-1]["type"] == OUTBOUND.ERROR
+        assert "身份卡" in fresh.messages[-1]["message"]
+        assert not old.game_state.game_over
+        assert old._abort_reason is None
+        assert server.engines[old.game_id] is old
+
+    asyncio.run(scenario())

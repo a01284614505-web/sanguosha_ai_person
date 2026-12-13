@@ -1063,9 +1063,13 @@ class AIDecision:
             for candidate in playable:
                 name = (candidate.get("card") or {}).get("name")
                 targets = None
-                if self._single_slash(candidate):
-                    if not policy.attack_targets(candidate["valid_targets"]):
-                        continue
+                skill_slash = candidate.get("type") == "use_skill" and (
+                    candidate.get("skill_name"), candidate.get("variant")) in {
+                        ("武圣", "as_sha"), ("龙胆", "shan_as_sha"),
+                        ("仁德", "basic_sha"), ("激将", "borrow_sha"),
+                    }
+                if self._single_slash(candidate) or skill_slash:
+                    targets = policy.attack_targets(candidate.get("valid_targets", ()))
                 elif name == "借刀杀人":
                     targets = policy.borrow(candidate.get("valid_target_pairs", []))
                 elif candidate.get("skill_name") == "仁德" and candidate.get("variant") == "give":
@@ -1148,8 +1152,6 @@ class AIDecision:
                     return self.simple_ai_decision(player, remainder)
                 return {"action": dict(chosen), "target_ids": targets, "chat": "",
                         "reasoning": "规则AI：比较合法杀与公开防具"}
-            if policy:
-                planned[id(selected)] = policy.attack_targets(selected["valid_targets"])
         action = dict(selected)
         return {
             "action": action,
@@ -1348,6 +1350,8 @@ class AIDecision:
             # 主公身份公开：忠臣必救主公；内奸在场上还有第三方时也救（主公早死=反贼赢，内奸同样输）。
             dying_identity = dying.get("identity") if isinstance(dying, dict) else (
                 getattr(dying, "identity", None) if getattr(dying, "identity_revealed", False) else None)
+            if dying_identity == player.identity and player.identity in {"team_a", "team_b", "farmer"}:
+                return indices[0]
             if dying_identity == "lord":
                 if player.identity == "loyalist":
                     return indices[0]
