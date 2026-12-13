@@ -134,12 +134,14 @@
             const httpPort = Number(location.port || (location.protocol === 'https:' ? 443 : 80));
             const wsPort = httpPort === 80 || httpPort === 443 ? 8889 : httpPort + 1;
             const socket = new WebSocket(`${scheme}://${location.hostname || '127.0.0.1'}:${wsPort}`);
+            let receivedServerInfo = false;
             const timeout = setTimeout(() => socket.close(), 4000);
             socket.addEventListener('open', () => socket.send(JSON.stringify({type: 'server_info'})), {once: true});
             socket.addEventListener('message', event => {
                 let data;
                 try { data = JSON.parse(event.data); } catch (_) { return; }
-                if (data.type !== 'server_info' || !Array.isArray(data.modes)) return;
+                if (receivedServerInfo || data?.type !== 'server_info' || !Array.isArray(data.modes)) return;
+                receivedServerInfo = true;
                 clearTimeout(timeout);
                 socket.close();
                 const supported = new Set(Array.isArray(data.supported_modes) ? data.supported_modes : data.modes.map(mode => mode && mode.id));
@@ -161,9 +163,10 @@
                 });
             });
             socket.addEventListener('close', () => {
-                if (start.disabled) document.getElementById('singleModeStatus').textContent = '本机游戏服务不可用；仍可连接自建联机服务器。';
+                if (!receivedServerInfo) document.getElementById('singleModeStatus').textContent = '本机游戏服务不可用；仍可连接自建联机服务器。';
             }, {once: true});
             socket.addEventListener('error', () => {
+                if (receivedServerInfo) return;
                 clearTimeout(timeout); socket.close();
                 document.getElementById('connText').textContent = '无法读取游戏模式，请检查游戏服务';
             }, {once: true});

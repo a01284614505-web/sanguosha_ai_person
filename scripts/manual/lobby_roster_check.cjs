@@ -13,11 +13,20 @@ const vm = require('node:vm');
     }
     const calls = [];
     const window = {};
+    let socket;
+    class FakeWebSocket {
+        constructor() { this.listeners = {}; socket = this; }
+        addEventListener(event, callback) { this.listeners[event] = callback; }
+        close() { Promise.resolve().then(() => this.listeners.close?.()); }
+        message(data) { this.listeners.message({data: JSON.stringify(data)}); }
+    }
     const source = fs.readFileSync(path.join(__dirname, '../../frontend/js/lobby.js'), 'utf8');
     const startup = "document.addEventListener('DOMContentLoaded', () => { window.lobby = new LobbyController(); });";
     assert.ok(source.includes(startup));
     vm.runInNewContext(source.replace(startup, 'window.LobbyController = LobbyController;'), {
         window, document: { getElementById: element },
+        location: {protocol: 'http:', port: '8888', hostname: '127.0.0.1'},
+        WebSocket: FakeWebSocket, setTimeout: () => 1, clearTimeout() {},
         SGS: {
             esc: String, store: {}, toast() {},
             async fetchJSON(url) {
@@ -62,5 +71,33 @@ const vm = require('node:vm');
     lobby.renderDraftOption(true);
     assert.equal(element('freeDraft').checked, false);
     assert.equal(element('freeDraft').disabled, false);
+    // Mode probing intentionally closes the socket before the roster may be ready.
+    let finishRoster;
+    lobby.rosterReady = new Promise(resolve => { finishRoster = resolve; });
+    lobby.renderModes = () => {};
+    const start = element('playSingle'), note = element('singleModeStatus');
+    lobby.loadModes();
+    socket.message({type: 'server_info', modes: [{id: '5人身份局', ai_count: 4}]});
+    await Promise.resolve();
+    assert.equal(start.disabled, true);
+    assert.equal(note.textContent, '本机游戏服务已连接。');
+    finishRoster();
+    await lobby.rosterReady;
+    assert.equal(start.disabled, false);
+    assert.equal(note.textContent, '本机游戏服务已连接。');
+
+    lobby.loadModes();
+    socket.message({type: 'server_info', modes: []});
+    await Promise.resolve();
+    assert.equal(start.disabled, true);
+    assert.equal(note.textContent, '本机游戏服务未提供可用模式。');
+
+    lobby.loadModes();
+    socket.message(null);
+    socket.message({type: "server_info", modes: {}});
+    socket.close();
+    await Promise.resolve();
+    assert.equal(start.disabled, true);
+    assert.match(note.textContent, /本机游戏服务不可用/);
     console.log('LOBBY_ROSTER_OK');
 })().catch(error => { console.error(error); process.exitCode = 1; });
