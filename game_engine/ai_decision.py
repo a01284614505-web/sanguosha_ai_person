@@ -56,6 +56,7 @@ def model_call_kwargs(player) -> Dict[str, Any]:
 from .seats import seat_of, player_of, player_label
 from .prompt_trace import capture
 from .tactical_context import RISK_GUIDANCE, goal_block, clean_plan, feedback
+from .rule_public_policy import PublicPolicy
 from . import card_knowledge, peixiu, rule_turn_resources, tactical_evidence
 from .strategy_library import select_examples, examples_prompt
 
@@ -937,7 +938,7 @@ class AIDecision:
                 and not action.get("valid_target_pairs")
                 and action.get("target_count", 1) == 1)
 
-    def _rule_slash_pairs(self, player, playable):
+    def _rule_slash_pairs(self, player, playable, policy=None):
         """Rank the existing legal single-Slash pairs using only visible armor.
 
         Keep the existing identity/ledger policy among targets that a card can
@@ -976,7 +977,7 @@ class AIDecision:
             if player.identity != "spy" or sum(p.alive for p in state.players) > 2:
                 for pid in lord_ids:
                     viable.pop(pid, None)
-        target_ids = self._choose_target(player, list(viable))
+        target_ids = (policy.attack_targets(viable) if policy else self._choose_target(player, list(viable)))
         if not target_ids:
             return {}, []
         options = viable[target_ids[0]]
@@ -998,9 +999,42 @@ class AIDecision:
         if not available_actions:
             return {"action": {"type": "end_phase"}, "target_ids": []}
         playable = [a for a in available_actions if a.get("type") != "end_phase"]
+        ablation = self.engine.game_config.get("ai_ablation") or {}
+        planned = {}
+        policy = None
+        if player and ablation.get("public_policy", True) and any(
+                a.get("type") == "end_phase" for a in available_actions):
+            policy = PublicPolicy(self.engine, player)
+            gift = policy.gift(playable)
+            allowed = []
+            for candidate in playable:
+                name = (candidate.get("card") or {}).get("name")
+                targets = None
+                if self._single_slash(candidate):
+                    if not policy.attack_targets(candidate["valid_targets"]):
+                        continue
+                elif name == "借刀杀人":
+                    targets = policy.borrow(candidate.get("valid_target_pairs", []))
+                elif candidate.get("skill_name") == "仁德" and candidate.get("variant") == "give":
+                    if not gift or candidate is not gift[0]:
+                        continue
+                    targets = [gift[1]]
+                elif name in {"南蛮入侵", "万箭齐发", "桃园结义"}:
+                    if policy.group_value(name) < 0:
+                        continue
+                elif name in {"决斗", "顺手牵羊", "过河拆桥", "乐不思蜀", "兵粮寸断", "火攻"} and candidate.get("valid_targets"):
+                    targets = policy.trick_target(candidate)
+                if targets is not None:
+                    if not targets:
+                        continue
+                    planned[id(candidate)] = targets
+                allowed.append(candidate)
+            playable = allowed
         priorities = []
         if player and player.hp < player.max_hp:
             priorities.append("桃")
+        if player and ablation.get("public_policy", True):
+            priorities.append("无中生有")
         # 出牌优先级从单一牌表 CARD_TABLE.play_priority 派生（降序，同分保持牌表顺序），
         # 只取 priority>0 的牌参与优先匹配，其余交给兜底 playable[0]，保持原行为。
         priorities.extend(
@@ -1019,7 +1053,6 @@ class AIDecision:
             )
             if selected:
                 break
-        ablation = self.engine.game_config.get("ai_ablation") or {}
         skill_strategy = ablation.get("skill_strategy", True) is not False
         if not selected and skill_strategy and player:
             # 制衡只换掉确定低价值的手牌；苦肉需要可承受失血并有可弃的低价值牌。
@@ -1054,7 +1087,7 @@ class AIDecision:
 
         if (player and ablation.get("rule_slash_pairs", True) is not False
                 and self._single_slash(selected)):
-            pair = self._rule_slash_pairs(player, playable)
+            pair = self._rule_slash_pairs(player, playable, policy)
             if pair is not None:
                 chosen, targets = pair
                 if not chosen:
@@ -1062,10 +1095,12 @@ class AIDecision:
                     return self.simple_ai_decision(player, remainder)
                 return {"action": dict(chosen), "target_ids": targets, "chat": "",
                         "reasoning": "规则AI：比较合法杀与公开防具"}
+            if policy:
+                planned[id(selected)] = policy.attack_targets(selected["valid_targets"])
         action = dict(selected)
         return {
             "action": action,
-            "target_ids": self._normalize_targets(action, [], player),
+            "target_ids": planned.get(id(selected)) or self._normalize_targets(action, [], player),
             "chat": "",
             "reasoning": "规则AI：结束出牌，保留主公救援牌" if keeping_rescue and action.get("type") == "end_phase" else "规则AI兜底",
         }
@@ -1272,6 +1307,15 @@ class AIDecision:
         if kind == "wuxie":
             # 无懈保守：不拦有益锦囊；指向自己就拦（原行为）；忠臣在第一层替公开的主公挡有害锦囊。
             context = request.get("context") or {}
+            layer = int(context.get("layer") or 1)
+            if (layer % 2 == 0 and len(context.get("targets") or []) == 1
+                    and (self.engine.game_config.get("ai_ablation") or {}).get("public_policy", True)):
+                # 偶数层会恢复原锦囊，不能反制保护自己的无懈。
+                policy = PublicPolicy(self.engine, player)
+                sides = [policy.side.get(t.get("id") if isinstance(t, dict) else t.id, 0)
+                         for t in context.get("targets") or []]
+                benefit = context.get("card_name") in self.BENEFICIAL_TRICKS
+                return indices[0] if (sum(sides) * (-1 if benefit else 1)) > 0 else None
             if context.get("card_name") in self.BENEFICIAL_TRICKS:
                 return None
             targets = context.get("targets") or []
