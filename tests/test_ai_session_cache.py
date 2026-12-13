@@ -62,6 +62,17 @@ def quiet(coro):
     return result, buffer.getvalue()
 
 
+def assert_stable_history(previous, current):
+    # 当前请求的最后一条临时附带评分；它之前的历史必须逐字不变。
+    assert current[:len(previous) - 1] == previous[:-1]
+    original = previous[-1]["content"]
+    before, marker, tail = original.partition("\n【全局推演】")
+    if marker:
+        assert "\n【推演结束】" in tail
+        original = before + tail.split("\n【推演结束】", 1)[1]
+    assert current[len(previous) - 1] == {"role": "user", "content": original}
+
+
 class GlobalLayerTest(unittest.TestCase):
     """L0：与玩家无关，所有人逐字节相同。"""
 
@@ -126,10 +137,7 @@ class PrefixStabilityTest(unittest.TestCase):
         for i in range(1, len(calls)):
             previous, current = calls[i - 1], calls[i]
             self.assertGreater(len(current), len(previous), "每次调用应当只增不减")
-            self.assertEqual(
-                current[: len(previous)], previous,
-                f"第{i}次调用的前{len(previous)}条与上一次不一致，前缀缓存会全部失效",
-            )
+            assert_stable_history(previous, current)
         print(f"S4: 连续10次调用前缀单调不变，消息数 {len(calls[0])}→{len(calls[-1])} OK")
 
     def test_first_two_messages_are_the_stable_prefix(self):
@@ -208,7 +216,7 @@ class CompressionTest(unittest.TestCase):
             self._decide_once()
         after = self.ai.gateway.calls[mark:]
         for i in range(1, len(after)):
-            self.assertEqual(after[i][: len(after[i - 1])], after[i - 1], "压缩后前缀应重新单调不变")
+            assert_stable_history(after[i - 1], after[i])
         print(f"S4: 25次调用触发{session['compressions']}次压缩，压缩后前缀重新稳定 OK")
 
     def test_compression_is_one_shot_not_sliding_window(self):
@@ -310,3 +318,81 @@ class CacheBreakpointTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+def test_changed_board_preserves_prior_request():
+    engine = make_engine()
+    ai = engine.ai_decision
+    player = next(p for p in engine.game_state.players if p.is_ai)
+    ai.session_max_chars = 10**9
+    for hp in (3, 2, 1):
+        player.hp = hp
+        quiet(ai.make_decision(player, [{"type": "end_phase"}]))
+        calls = ai.gateway.calls
+        assert f"体力为{hp}/" in calls[-1][-1]["content"]
+        if len(calls) > 1:
+            assert_stable_history(calls[-2], calls[-1])
+
+
+def test_rollout_is_request_only_even_across_compression():
+    from unittest.mock import patch
+    engine = make_engine()
+    ai = engine.ai_decision
+    player = next(p for p in engine.game_state.players if p.is_ai)
+    engine.game_config["local_tactical_simulation"] = True
+    ai.session_max_chars = 10**9
+    actions = [{"type": "play_card", "card": {"name": "杀"}, "card_index": 0,
+                "requires_target": True, "valid_targets": [engine.game_state.players[0].id]},
+               {"type": "end_phase"}]
+    replies = iter(['{"simulation_query":[{"action_index":0,"target_ids":[1]}]}']
+                   + ['{"action_index":1}'] * 6)
+
+    async def gateway(**kwargs):
+        calls.append(json.loads(json.dumps(kwargs["messages"])))
+        return next(replies), {}
+
+    calls = []
+    ai.gateway.call_ai = gateway
+    with patch("game_engine.ai_decision.select_examples", return_value=[]), \
+            patch("game_engine.local_tactical_simulation.compare", return_value={}), \
+            patch("game_engine.local_tactical_simulation.format_result", return_value="预测标记"):
+        for limit in (100, 100, 2, 100):
+            ai.session_max_l2 = limit
+            choice = quiet(ai.make_decision(player, actions))[0]
+            assert ai.last_failure[player.id] is None
+            assert choice["action"] == actions[1]
+    assert len(calls) == 5
+    assert_stable_history(calls[0], calls[1])
+    assert "预测标记" in calls[1][-1]["content"]
+    assert calls[2][:len(calls[1])-1] == calls[1][:-1]
+    assert ai.get_session(player)["compressions"] == 1
+    assert_stable_history(calls[3], calls[4])
+    assert "预测标记" not in str(calls[2:]) + str(ai.get_session(player))
+    assert all(sum("【全局推演】" in m["content"] for m in call) == 1 for call in calls)
+    assert "【全局推演】" not in str(ai.get_session(player))
+
+
+def test_direct_paired_evaluation_is_current_only():
+    from unittest.mock import patch
+
+    engine = make_engine()
+    ai = engine.ai_decision
+    player = next(p for p in engine.game_state.players if p.is_ai)
+    actions = [{"type": "play_card", "card": {"name": "杀"}, "card_index": 0,
+                "requires_target": True, "valid_targets": [engine.game_state.players[0].id]},
+               {"type": "end_phase"}]
+    ai.gateway.reply = '{"action_index":1}'
+    with patch("game_engine.decision_rollout.compare", return_value=[]), \
+            patch("game_engine.decision_rollout.describe",
+                  side_effect=["\n配对旧轮\n", "\n配对新轮\n"]):
+        # The formatted string includes real line boundaries around paired results.
+        for hp in (3, 2):
+            player.hp = hp
+            quiet(ai.make_decision(player, actions))
+
+    first, second = ai.gateway.calls
+    assert "配对旧轮" in first[-1]["content"]
+    assert "配对新轮" in second[-1]["content"]
+    assert "配对旧轮" not in str(second)
+    assert_stable_history(first, second)
+    assert "【全局推演】" not in str(ai.get_session(player))

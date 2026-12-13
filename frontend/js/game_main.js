@@ -281,6 +281,7 @@
     /** 渲染四名对手。座位 DOM 只建一次，之后按签名增量更新，气泡/特效不会被冲掉。 */
     function renderSeats() {
         const box = document.getElementById('opponents');
+        box.classList.toggle('eight-solo', G.players.length === 8);
         const t = currentTargeting();
         const curId = G.state ? G.state.current_player_id : null;
         G.players.forEach(p => {

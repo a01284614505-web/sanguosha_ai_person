@@ -757,3 +757,25 @@
     .skill-btn::before { width: 6px; height: 6px; }
     .skill-btn .sk-name { letter-spacing: 1px; }
 }
+
+/* 七席按下家至上家从右向左排列，避免遮挡中央出牌区。 */
+#opponents.eight-solo {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    align-items: start;
+    justify-items: center;
+    padding-top: 3%;
+}
+#opponents.eight-solo .seat {
+    position: relative;
+    inset: auto;
+    grid-row: 1;
+    width: min(var(--seat-w), 90%);
+}
+#opponents.eight-solo .pos-1 { grid-column: 7; }
+#opponents.eight-solo .pos-2 { grid-column: 6; }
+#opponents.eight-solo .pos-3 { grid-column: 5; }
+#opponents.eight-solo .pos-4 { grid-column: 4; }
+#opponents.eight-solo .pos-5 { grid-column: 3; }
+#opponents.eight-solo .pos-6 { grid-column: 2; }
+#opponents.eight-solo .pos-7 { grid-column: 1; }

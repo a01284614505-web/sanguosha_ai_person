@@ -10,7 +10,7 @@
     const DEFAULT_NAMES = ['诸葛村夫', '曹操的粉丝', '小乔我老婆', '酒馆常客', '长坂坡听书人', '江东来客', '洛阳棋友'];
     const DEFAULT_MODE = '5人身份局';
     // 已开放的模式（其余模式的模型 AI 提示词还没按模式改好，大厅里标"暂未开放"）
-    const OPEN_MODES = new Set(['5人身份局']);
+    const OPEN_MODES = new Set(['5人身份局', '8人身份局']);
 
     class LobbyController {
         // 大厅控制器：一个页面只有一个实例（window.lobby）。
@@ -231,7 +231,7 @@
             const box = document.getElementById('modeCards');
             const descriptions = {
                 '5人身份局': '你和四个 AI 打一局。主公开局亮身份，其他人是谁，要看他们怎么打。',
-                '8人身份局': '八人军争，身份暗置，七席 AI 与你同桌。',
+                '8人身份局': '单机体验 · 自由选将，七席均使用本地规则 AI。',
                 '2v2': '四人公开队伍对抗，你与 AI 队友迎战对方。',
                 '斗地主': '地主坐首席、体力 +1；每个摸牌阶段多摸 1 张。两名农民公开同队对抗地主。'
             };
@@ -250,7 +250,7 @@
                 const desc = document.createElement('small');
                 desc.textContent = descriptions[mode.id] || (mode.identities_public ? '公开队伍对抗。' : '身份信息按服务端规则处理。');
                 button.append(title, note, desc);
-                // 暂未开放（用户 10-23 定）：8 人局、2v2、斗地主的规则引擎有了，但模型 AI 的提示词还是按 5 人身份局写的，
+                // 暂未开放（用户 10-23 定）：2v2、斗地主的规则引擎有了，但模型 AI 的提示词还是按 5 人身份局写的，
                 // 用模型 AI 打会拿到错误的胜负说明。先标"暂未开放"，点了只提示，不能选中开局。
                 const open = OPEN_MODES.has(mode.id);
                 if (!open) {
@@ -598,6 +598,8 @@
                 return;
             }
             const ais = this.collectAIConfigs();
+            const eight = this.selectedMode === '8人身份局';
+            if (eight) ais.forEach(ai => { ai.apiKey = ''; });
             const deckId = document.getElementById('deckSelect').value;
             const first = this.providers.find(p => p.value === (ais[0] && ais[0].provider));
             const config = {
@@ -617,7 +619,7 @@
                 cheat_mode: document.getElementById('cheatMode').checked,
                 hide_dead_identity: document.getElementById('hideDeadIdentity').checked,
                 // standard = 正式选将（直接进对局，选将面板在对局页内）；free = 自由选将（沿用选将页）
-                hero_draft: this.supportsHeroDraft() && !document.getElementById('freeDraft').checked ? 'standard' : 'free',
+                hero_draft: !eight && this.supportsHeroDraft() && !document.getElementById('freeDraft').checked ? 'standard' : 'free',
                 custom_worldbook: store.get('worldbook', []),
                 // 默认模型托管沿用大厅第一席的连接配置，Key 只随 sessionStorage 传给本局。
                 trustee_default: ais[0] ? Object.assign({}, ais[0]) : null

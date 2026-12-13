@@ -217,14 +217,22 @@ def test_negative_hp_rescue_and_skill_prompt():
 
 def test_eight_seat_harvest_branch_and_real_gateway_budget():
     from scripts.compare_global_decisions import Budget, match
-    gateway = AsyncMock(return_value=('{"action_index":2,"target_ids":[6]}',{}))
+    async def choose_peach(**kwargs):
+        # Rules AI changes the opening sequence, so the heal is not always menu item 2.
+        prompt = kwargs["messages"][-1]["content"]
+        menu = prompt.split("合法操作列表（索引从0开始）：\n", 1)[1].split("\n\n", 1)[0]
+        peach = next(line for line in menu.splitlines() if "使用手牌" in line and "【桃】" in line)
+        return json.dumps({"action_index": int(peach.split(".", 1)[0]), "target_ids": []}), {}
+
+    gateway = AsyncMock(side_effect=choose_peach)
     with patch.dict("os.environ", SANGUOSHA_TACTICS_API_KEY="offline-test",
                    SANGUOSHA_TACTICS_API_URL="https://example.invalid/v1"), \
          patch("game_engine.ai_decision.AIGateway.call_ai",gateway):
         row = asyncio.run(match("8人身份局",2001,True,Budget(1),"offline",5,1))
     assert row["calls"] == 1 and row["invalid"] == 0
     assert row["plays"][0]["paired"]
-    assert row["plays"][0]["delta_hp_hand"][1] == [1,-1]
+    assert row["plays"][0]["action"] == "桃"
+    assert row["plays"][0]["delta_hp_hand"][row["actor"]] == [1, -1]
     assert "offline-test" not in json.dumps(row)
 
 
