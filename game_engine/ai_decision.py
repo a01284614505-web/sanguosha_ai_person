@@ -416,10 +416,13 @@ class AIDecision:
         if getattr(self.engine, "paused", False) is True:
             await self.engine.wait_if_paused()
 
-    async def _call_with_session(self, player, kind: str, content: str) -> str:
+    async def _call_with_session(self, player, kind: str, content: str, *, history_content=None) -> str:
         """统一的带会话窗口调用：追加L2 → 调API → 追加assistant → 记账。"""
         await self._pause_gate()
-        messages = self.push_user(player, content)
+        # 仅替换请求副本的末条，避免推演写入历史与压缩摘要。
+        messages = self.push_user(player, content if history_content is None else history_content)
+        if history_content is not None:
+            messages[-1] = {"role": "user", "content": content}
         capture(self.engine, player, kind, messages)
         started = time.perf_counter()
         usage = {}
@@ -524,6 +527,7 @@ class AIDecision:
             if examples:
                 content = examples_prompt(examples) + "\n" + content
                 content += "\n上一条是你在没看示例前的独立判断。现在有没有更好的做法？可维持原判断，也可修改；最终选择只执行这次的 action_index。"
+            history_content = content
             if rollout is not None:
                 result = await simulation.compare(self.engine, player, available_actions, rollout)
                 content += "\n【一步结算】" + simulation.format_result(result)
@@ -532,7 +536,7 @@ class AIDecision:
                 answer = tactical_evidence.answer_query(self.engine, player, available_actions, query)
                 # 工具只回答模型提出的条件问题。复核时仍可押注进攻、改选目标或留牌。
                 content += "\n【假设验算】" + answer + "\n本次验算结束。请按你的身份目标权衡收益与风险，自主选定一个合法行动。"
-            response = await self._call_with_session(player, "decision", content)
+            response = await self._call_with_session(player, "decision", content, history_content=history_content)
             if rollout is None and query is not None:
                 self.last_meta.setdefault(player.id, {})["tactical_result"] = answer
             return self.parse_ai_response(response, player, available_actions)

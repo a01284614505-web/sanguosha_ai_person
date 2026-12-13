@@ -310,3 +310,53 @@ class CacheBreakpointTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+def test_changed_board_preserves_prior_request():
+    engine = make_engine()
+    ai = engine.ai_decision
+    player = next(p for p in engine.game_state.players if p.is_ai)
+    ai.session_max_chars = 10**9
+    for hp in (3, 2, 1):
+        player.hp = hp
+        quiet(ai.make_decision(player, [{"type": "end_phase"}]))
+        calls = ai.gateway.calls
+        assert f"体力为{hp}/" in calls[-1][-1]["content"]
+        if len(calls) > 1:
+            assert calls[-1][:len(calls[-2])] == calls[-2]
+
+
+def test_rollout_is_request_only_even_across_compression():
+    from unittest.mock import patch
+    engine = make_engine()
+    ai = engine.ai_decision
+    player = next(p for p in engine.game_state.players if p.is_ai)
+    engine.game_config["local_tactical_simulation"] = True
+    ai.session_max_chars = 10**9
+    actions = [{"type": "play_card", "card": {"name": "杀"}, "card_index": 0,
+                "requires_target": True, "valid_targets": [engine.game_state.players[0].id]},
+               {"type": "end_phase"}]
+    replies = iter(['{"simulation_query":[{"action_index":0,"target_ids":[1]}]}']
+                   + ['{"action_index":1}'] * 6)
+
+    async def gateway(**kwargs):
+        calls.append(json.loads(json.dumps(kwargs["messages"])))
+        return next(replies), {}
+
+    calls = []
+    ai.gateway.call_ai = gateway
+    with patch("game_engine.ai_decision.select_examples", return_value=[]), \
+            patch("game_engine.local_tactical_simulation.compare", return_value={}), \
+            patch("game_engine.local_tactical_simulation.format_result", return_value="预测标记"):
+        for limit in (100, 100, 2, 100):
+            ai.session_max_l2 = limit
+            choice = quiet(ai.make_decision(player, actions))[0]
+            assert ai.last_failure[player.id] is None
+            assert choice["action"] == actions[1]
+    assert len(calls) == 5
+    assert calls[1][:len(calls[0])] == calls[0]
+    assert "预测标记" in calls[1][-1]["content"]
+    assert calls[2][:len(calls[1])-1] == calls[1][:-1]
+    assert ai.get_session(player)["compressions"] == 1
+    assert calls[4][:len(calls[3])] == calls[3]
+    assert "预测标记" not in str(calls[2:]) + str(ai.get_session(player))
