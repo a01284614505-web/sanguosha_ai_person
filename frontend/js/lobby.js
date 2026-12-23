@@ -10,7 +10,9 @@
     const DEFAULT_NAMES = ['诸葛村夫', '曹操的粉丝', '小乔我老婆', '酒馆常客', '长坂坡听书人', '江东来客', '洛阳棋友'];
     const DEFAULT_MODE = '5人身份局';
     // 已开放的模式（其余模式的模型 AI 提示词还没按模式改好，大厅里标"暂未开放"）
-    const OPEN_MODES = new Set(['5人身份局', '8人身份局']);
+    const BASE_OPEN_MODES = new Set(['5人身份局', '8人身份局']);
+    const NEW_MODES = new Set(['2v2','斗地主']);
+    const CN_SEATS = ['一','二','三','四','五','六','七','八'];
 
     class LobbyController {
         // 大厅控制器：一个页面只有一个实例（window.lobby）。
@@ -22,9 +24,14 @@
             this.pendingProfileSaves = [];
             this.modes = [];
             this.selectedMode = DEFAULT_MODE;
+            this.modeRules = {};
+            this.deckList = [];
             this.resumable = null;
             this.current = 0;
             this.prefs = Object.assign({ playerName: '', chatEnabled: true, aiSpectate: true, chatLevel: 'normal', rememberKeys: false, cheatMode: false, hideDeadIdentity: false }, store.get('lobbyPrefs', {}));
+            this.prefs.draftByMode = Object.assign({}, this.prefs.draftByMode || {});
+            this.prefs.deckByMode = Object.assign({}, this.prefs.deckByMode || {});
+            this.selectedMode = typeof this.prefs.mode === 'string' ? this.prefs.mode : DEFAULT_MODE;
             this.dialog = document.getElementById('aiDialog');
             this.form = document.getElementById('aiForm');
             this.init();
@@ -58,6 +65,20 @@
                 box.addEventListener('change', () => this.savePrefs());
             });
             document.getElementById('rememberKeys').checked = !!this.prefs.rememberKeys;
+            document.getElementById('rankHumanSeat').addEventListener('change', () => {
+                this.prefs.rankHumanSeat = this.rankSeat();
+                store.set('lobbyPrefs', this.prefs);
+                this.renderModeControls();
+                this.renderGuests();
+            });
+            document.getElementById('freeDraft').addEventListener('change', e => {
+                if (!e.target.disabled) {
+                    this.prefs.draftByMode[this.selectedMode] = e.target.checked;
+                    store.set('lobbyPrefs', this.prefs);
+                }
+                this.updateDraftNote();
+                this.renderGuests();
+            });
 
             document.getElementById('useIdentityCard').addEventListener('change', (e) => {
                 document.getElementById('identitySelect').disabled = !e.target.checked;
@@ -79,6 +100,7 @@
             document.getElementById('closePlayMode').addEventListener('click', () => modeDialog.close());
             document.getElementById('playSingle').addEventListener('click', () => { modeDialog.close(); this.startGame(); });
             document.getElementById('playMultiplayer').addEventListener('click', () => {
+                if (this.selectedMode !== DEFAULT_MODE) return;
                 const input = document.getElementById('roomServerAddress').value.trim();
                 const error = document.getElementById('roomAddressError');
                 try {
@@ -96,7 +118,11 @@
             this.loadResumable();
             document.getElementById('openGlobalSettings').addEventListener('click', () => window.openGlobalSettings && window.openGlobalSettings());
             document.getElementById('deckSelect').addEventListener('change', (e) => {
-                if (e.target.value) store.set('active_deck_choice', e.target.value);
+                if (e.target.value) {
+                    this.prefs.deckByMode[this.selectedMode] = e.target.value;
+                    store.set('lobbyPrefs', this.prefs);
+                    if (BASE_OPEN_MODES.has(this.selectedMode)) store.set('active_deck_choice', e.target.value);
+                }
                 this.updateDeckLabel();
             });
 
@@ -144,6 +170,7 @@
                 receivedServerInfo = true;
                 clearTimeout(timeout);
                 socket.close();
+                this.modeRules = data.mode_rules && typeof data.mode_rules === 'object' ? data.mode_rules : {};
                 const supported = new Set(Array.isArray(data.supported_modes) ? data.supported_modes : data.modes.map(mode => mode && mode.id));
                 this.modes = data.modes.filter(mode => mode && supported.has(mode.id) && typeof mode.id === 'string' &&
                     Number.isInteger(mode.ai_count) && mode.ai_count >= 1 && mode.ai_count <= SEAT_NAMES.length);
@@ -152,14 +179,14 @@
                     return;
                 }
                 document.getElementById('singleModeStatus').textContent = '本机游戏服务已连接。';
-                if (!this.modes.some(mode => mode.id === this.selectedMode) || !OPEN_MODES.has(this.selectedMode)) {
-                    const firstOpen = this.modes.find(mode => OPEN_MODES.has(mode.id));
+                if (!this.modes.some(mode => mode.id === this.selectedMode) || !this.isModeOpen(this.selectedMode)) {
+                    const firstOpen = this.modes.find(mode => this.isModeOpen(mode.id));
                     this.selectedMode = (firstOpen || this.modes[0]).id;
                 }
                 this.rosterReady.then(() => {
                     this.renderModes();
                     this.renderGuests();
-                    start.disabled = false;
+                    start.disabled = !this.isModeOpen(this.selectedMode);
                 });
             });
             socket.addEventListener('close', () => {
@@ -180,7 +207,10 @@
             }
             for (let i = this.aiConfigs.length; i < count; i++) this.aiConfigs.push(this.defaultAI(i));
             if (!Array.isArray(this.assignments)) this.assignments = [];
-            for (let i = this.assignments.length; i < count; i++) this.assignments.push(this.aiRoster[i].id);
+            for (const profile of this.aiRoster) {
+                if (this.assignments.length >= count) break;
+                if (!this.assignments.includes(profile.id)) this.assignments.push(profile.id);
+            }
         }
 
         /**
@@ -224,13 +254,59 @@
 
         activeMode() { return this.modes.find(mode => mode.id === this.selectedMode) || null; }
 
+        // 5/8 与老版本兼容；新玩法必须由当前运行中的后端声明完整模式能力。
+        modeRule(id = this.selectedMode) { return this.modeRules?.[id] || {}; }
+        isModeOpen(id) { return BASE_OPEN_MODES.has(id) || (NEW_MODES.has(id) && this.modeRule(id).standard_draft === true); }
+        isIdentityMode() { const mode = this.activeMode(); return mode ? mode.identities_public === false && mode.victory === 'identity' : BASE_OPEN_MODES.has(this.selectedMode); }
+        rankSeats() {
+            const seats = this.modeRule('2v2').rank_human_seats;
+            return Array.isArray(seats) && seats.some(n => Number.isInteger(n) && n >= 1 && n <= 4)
+                ? [...new Set(seats.filter(n => Number.isInteger(n) && n >= 1 && n <= 4))] : [1,2,3,4];
+        }
+        rankSeat() {
+            const allowed = this.rankSeats();
+            const n = Number(document.getElementById('rankHumanSeat')?.value || this.prefs?.rankHumanSeat || 1);
+            return allowed.includes(n) ? n : allowed[0];
+        }
+        rankTeams() {
+            const teams = this.modeRule('2v2').teams;
+            return Array.isArray(teams) && teams.length === 2 && teams.every(t => Array.isArray(t) && t.length === 2) &&
+                teams.flat().slice().sort((a,b) => a-b).join(',') === '1,2,3,4' ? teams : [[1,4],[2,3]];
+        }
+        actualAISeat(index) { return ((this.rankSeat() + index) % 4) + 1; }
+        seatName(index) { return this.selectedMode === '2v2' ? CN_SEATS[this.actualAISeat(index)-1] : SEAT_NAMES[index]; }
+        slotLabel(index) {
+            const bidding = this.selectedMode === '斗地主' && this.supportsHeroDraft() && !document.getElementById('freeDraft').checked;
+            return this.seatName(index) + (bidding ? '号报名位' : '号位');
+        }
+        renderModeControls() {
+            const rank = this.selectedMode === '2v2' && this.isModeOpen('2v2');
+            document.getElementById('rankSeatRow').hidden = !rank;
+            if (rank) {
+                const select = document.getElementById('rankHumanSeat');
+                const allowed = this.rankSeats();
+                let seat = Number(this.prefs?.rankHumanSeat || 1);
+                if (!allowed.includes(seat)) seat = allowed[0];
+                select.innerHTML = allowed.map(n => '<option value="' + n + '">' + CN_SEATS[n-1] + '号位</option>').join('');
+                select.value = String(seat);
+                const team = this.rankTeams().find(t => t.includes(seat)) || [];
+                document.getElementById('rankSeatNote').textContent = CN_SEATS[seat-1] + '号入席 · ' + (team.includes(1) ? 'A队' : 'B队') + '，' + CN_SEATS[team.find(n=>n!==seat)-1] + '号是你的队友。';
+            }
+            const multiplayer = this.selectedMode === DEFAULT_MODE;
+            document.getElementById('playMultiplayer').disabled = !multiplayer;
+            document.getElementById('multiplayerHint').hidden = multiplayer;
+            document.getElementById('roomAddressRow').hidden = !multiplayer;
+            document.getElementById('roomAddressNote').hidden = !multiplayer;
+            document.getElementById('roomAddressError').hidden = true;
+        }
+
         renderModes() {
             const box = document.getElementById('modeCards');
             const descriptions = {
                 '5人身份局': '你和四个 AI 打一局。主公开局亮身份，其他人是谁，要看他们怎么打。',
                 '8人身份局': '八人身份局：一主、二忠、四反、一内。七位 AI 牌友可各自使用规则或模型，也可席间聊天。',
-                '2v2': '四人公开队伍对抗，你与 AI 队友迎战对方。',
-                '斗地主': '地主坐首席、体力 +1；每个摸牌阶段多摸 1 张。两名农民公开同队对抗地主。'
+                '2v2': '本地欢乐排位 · 1、4号对阵2、3号，队友手牌互见。1号首回合少摸1张，4号起手多1张。',
+                '斗地主': '一人地主对两名农民，正式局先抢地主。地主体力+1，跋扈、飞扬强化回合，农民队友阵亡可获补偿。'
             };
             box.replaceChildren();
             this.modes.forEach(mode => {
@@ -241,7 +317,7 @@
                 button.dataset.mode = mode.id;
                 const title = document.createElement('span');
                 title.className = 'brush';
-                title.textContent = mode.id;
+                title.textContent = mode.id === "2v2" ? "2v2 排位" : mode.id;
                 const note = document.createElement('small');
                 note.textContent = (mode.player_count || mode.ai_count + 1) + ' 人 · ' + mode.ai_count + ' 个 AI';
                 const desc = document.createElement('small');
@@ -249,7 +325,7 @@
                 button.append(title, note, desc);
                 // 暂未开放（用户 10-23 定）：2v2、斗地主的规则引擎有了，但模型 AI 的提示词还是按 5 人身份局写的，
                 // 用模型 AI 打会拿到错误的胜负说明。先标"暂未开放"，点了只提示，不能选中开局。
-                const open = OPEN_MODES.has(mode.id);
+                const open = this.isModeOpen(mode.id);
                 if (!open) {
                     button.classList.add('mode-closed');
                     button.setAttribute('aria-disabled', 'true');
@@ -259,8 +335,10 @@
                     button.append(tag);
                 }
                 button.addEventListener('click', () => {
-                    if (!open) { SGS.toast('「' + mode.id + '」暂未开放：AI 还没学会这个模式的胜负规则，改好后再开放。'); return; }
+                    if (!open) { SGS.toast('当前游戏服务尚未提供「' + mode.id + '」完整规则，请更新服务后重试。'); return; }
                     this.selectedMode = mode.id;
+                    this.prefs.mode = mode.id;
+                    store.set('lobbyPrefs', this.prefs);
                     this.renderModes();
                     this.renderGuests();
                 });
@@ -268,7 +346,7 @@
             });
             const mode = this.activeMode();
             if (mode) {
-                document.getElementById('modeName').textContent = mode.id;
+                document.getElementById('modeName').textContent = mode.id === '2v2' ? '欢乐排位' : mode.id;
                 document.getElementById('modeDescription').textContent = descriptions[mode.id] ||
                     `${mode.player_count} 人入席，身份与队伍信息按服务端规则显示。`;
                 const identityMode = mode.identities_public === false && mode.victory === 'identity';
@@ -285,8 +363,15 @@
                     badge.title = info ? info.name : identity;
                     lineup.appendChild(badge);
                 });
+                const summary = document.createElement('small');
+                summary.textContent = (mode.player_count || mode.ai_count+1) + '人 · ' + (identityMode ? '身份暗置' : '阵营公开');
+                lineup.appendChild(summary);
                 document.getElementById('identityCardSection').hidden = !identityMode || this.cardCount < 1;
-                this.renderDraftOption(identityMode);
+                this.renderDraftOption(this.supportsHeroDraft());
+                const hideRow = document.getElementById('hideDeadIdentity').closest('label');
+                if (hideRow) hideRow.hidden = !identityMode;
+                this.renderModeControls();
+                this.renderDeckChoice();
                 if (!identityMode) {
                     document.getElementById('useIdentityCard').checked = false;
                     document.getElementById('identitySelect').disabled = true;
@@ -299,26 +384,34 @@
         // 2v2、斗地主身份固定且公开，没有主公先选的环节，只有自由选将。
         supportsHeroDraft() {
             const mode = this.activeMode();
-            return !mode || (mode.identities_public === false && mode.victory === 'identity');
+            return !mode || (mode.identities_public === false && mode.victory === 'identity') ||
+                (NEW_MODES.has(mode.id) && this.modeRule(mode.id).standard_draft === true);
         }
 
         renderDraftOption(supported) {
             const box = document.getElementById('freeDraft');
-            const note = document.getElementById('freeDraftNote');
             if (!box) return;
-            box.disabled = !supported;
-            if (!supported) {
-                if (box.dataset.forced !== '1') box.dataset.previousChecked = String(box.checked);
-                box.checked = true;
-            } else if (box.dataset.forced === '1') {
-                box.checked = box.dataset.previousChecked === 'true';
+            if (this.renderedDraftMode !== this.selectedMode) {
+                box.checked = this.prefs?.draftByMode?.[this.selectedMode] === true;
+                this.renderedDraftMode = this.selectedMode;
             }
-            box.dataset.forced = supported ? '' : '1';
-            note.textContent = supported
-                ? (this.activeMode()?.id === '8人身份局'
-                    ? '默认正式选将：主公先选，其他七席各分独立候选（内置将池为每席3名）；勾选后可自由选将'
-                    : '勾选后开局前在选将页任选武将；默认关闭，身份分完后按正式规则选将')
-                : '此模式暂用自由选将';
+            box.disabled = !supported;
+            if (!supported) box.checked = true;
+            this.updateDraftNote();
+        }
+
+        updateDraftNote() {
+            const note = document.getElementById('freeDraftNote');
+            const box = document.getElementById('freeDraft');
+            if (box.disabled) { note.textContent = '当前服务仅支持自由选将'; return; }
+            if (this.selectedMode === '斗地主') note.textContent = box.checked
+                ? '自由选将：你固定为地主，跳过叫分。仅作练习。'
+                : '正式：发将、叫分抢地主，再选将；地主额外获得两名候选。';
+            else if (this.selectedMode === '2v2') note.textContent = box.checked
+                ? '自由选将：任选武将练习，不计入本地排位。'
+                : '正式：按座次同队选将，计入本地排位。';
+            else if (this.selectedMode === '8人身份局') note.textContent = '正式：主公先选，其余七席各获独立候选；勾选后可自由选将。';
+            else note.textContent = '勾选后开局前任选武将；默认正式选将。';
         }
 
         // 保存“称呼 / 席间聊天 / 记住 Key”等偏好到 localStorage['lobbyPrefs']。
@@ -331,6 +424,10 @@
             this.prefs.cheatMode = document.getElementById('cheatMode').checked;
             this.prefs.hideDeadIdentity = document.getElementById('hideDeadIdentity').checked;
             this.prefs.rememberKeys = document.getElementById('rememberKeys').checked;
+            this.prefs.mode = this.selectedMode;
+            this.prefs.draftByMode = this.prefs.draftByMode || {};
+            if (!document.getElementById('freeDraft').disabled) this.prefs.draftByMode[this.selectedMode] = document.getElementById('freeDraft').checked;
+            if (this.selectedMode === '2v2') this.prefs.rankHumanSeat = this.rankSeat();
             store.set('lobbyPrefs', this.prefs);
         }
 
@@ -365,15 +462,25 @@
             const select = document.getElementById('deckSelect');
             SGS.fetchJSON('/api/decks').then(data => {
                 if (!data.success || !Array.isArray(data.decks)) throw new Error('bad');
-                const chosen = store.get('active_deck_choice', null) || localStorage.getItem('active_deck') || data.active_deck;
-                const known = data.decks.some(d => d.id === chosen);
+                this.deckList = data.decks;
+                this.defaultDeckChoice = store.get('active_deck_choice', null) || localStorage.getItem('active_deck') || data.active_deck;
+                this.serverDeckChoice = data.active_deck;
                 select.innerHTML = data.decks.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + '（' + d.cards_count + ' 张）</option>').join('');
-                select.value = known ? chosen : data.active_deck;
-                this.updateDeckLabel();
+                this.renderDeckChoice();
             }).catch(() => {
                 select.innerHTML = '<option value="">服务器默认</option>';
                 this.updateDeckLabel();
             });
+        }
+
+        renderDeckChoice() {
+            if (!this.deckList?.length) return;
+            const select = document.getElementById('deckSelect');
+            const saved = this.prefs?.deckByMode?.[this.selectedMode];
+            const preferred = NEW_MODES.has(this.selectedMode) ? 'combined' : this.defaultDeckChoice;
+            const found = [saved, preferred, this.serverDeckChoice, this.deckList[0].id].find(id => this.deckList.some(d => d.id === id));
+            if (found) select.value = found;
+            this.updateDeckLabel();
         }
 
         // 把当前牌堆名同步到左侧牌匾上的“牌堆 xxx”。
@@ -409,10 +516,8 @@
             const required = Math.max(4, this.modes.reduce((n, mode) => Math.max(n, mode.ai_count), 0));
             this.ensureAIRosterCapacity(required);
             this.assignments = store.get('lobbyAISeats', this.aiRoster.map(p => p.id));
-            if (!Array.isArray(this.assignments) || this.assignments.length < 4 || this.assignments.some(id => !this.aiRoster.some(p => p.id === id))) {
-                this.assignments = this.aiRoster.map(p => p.id);
-            }
-            for (let i = this.assignments.length; i < required; i++) this.assignments.push(this.aiRoster[i].id);
+            this.assignments = Array.isArray(this.assignments) ? [...new Set(this.assignments.filter(id => this.aiRoster.some(p => p.id === id)))] : [];
+            for (const p of this.aiRoster) if (!this.assignments.includes(p.id)) this.assignments.push(p.id);
             this.aiConfigs = this.aiRoster.map((profile, i) => {
                 const base = this.defaultAI(i);
                 const old = (profileSaved && profileSaved[profile.id]) || (Array.isArray(saved) && saved[i]) || {};
@@ -455,13 +560,17 @@
             const active = this.activeMode();
             const aiCount = active ? active.ai_count : 4;
             this.ensureAIRosterCapacity(aiCount);
+            row.dataset.aiCount = String(aiCount);
             row.innerHTML = this.assignments.slice(0, aiCount).map((aiId, i) => {
                 const a = this.aiConfigs.find(item => item.aiId === aiId) || this.aiConfigs[i];
                 const provider = this.providers.find(p => p.value === a.provider);
                 const hasKey = !!(a.apiKey && a.apiKey.trim());
-                return '<div class="frame guest"><select class="ai-player-select" data-seat="' + i + '" aria-label="选择' + SEAT_NAMES[i] + '号位 AI 选手">' + this.aiRoster.map(player => '<option value="' + esc(player.id) + '"' + (player.id === aiId ? ' selected' : '') + '>' + esc(player.name) + '</option>').join('') + '</select><button type="button" class="guest-config" data-ai="' + i + '" aria-label="配置' + esc(a.name) + '">' +
-                '<span class="seat-no">' + SEAT_NAMES[i] + '</span>' +
-                    '<span><strong>' + esc(a.name) + '</strong>' +
+                const rankTeam = this.selectedMode === '2v2' ? this.rankTeams().find(t => t.includes(this.actualAISeat(i))) : null;
+                const friendly = !!rankTeam?.includes(this.rankSeat());
+                const role = rankTeam ? '<span class="guest-role ' + (friendly ? 'ally' : 'opponent') + '">' + (friendly ? '队友' : '对手') + '</span>' : '';
+                return '<div class="frame guest"><select class="ai-player-select" data-seat="' + i + '" aria-label="选择' + this.slotLabel(i) + ' AI 选手">' + this.aiRoster.map(player => '<option value="' + esc(player.id) + '"' + (player.id === aiId ? ' selected' : '') + '>' + esc(player.name) + '</option>').join('') + '</select><button type="button" class="guest-config" data-ai="' + i + '" aria-label="配置' + esc(a.name) + '">' +
+                '<span class="seat-no" title="' + esc(this.slotLabel(i)) + '">' + this.seatName(i) + '</span>' +
+                    '<span><strong>' + esc(a.name) + '</strong>' + role +
                     '<small>' + esc(provider ? provider.name : a.provider) + ' · ' + esc(a.model || '默认模型') + '</small>' +
                     '<span class="brain' + (hasKey ? ' model' : '') + '"><i></i>' + (hasKey ? '模型对弈' : '规则 AI') + '</span>' + (a.title ? '<span class="title-badge title-' + esc(a.title.tier || '普通') + '">' + esc(a.title.name) + '</span>' : '') + '</span>' +
                     '<span class="edit">配置</span></button></div>';
@@ -491,7 +600,7 @@
             const tabs = document.getElementById('aiTabs');
             const seats = this.activeConfigIndices();
             tabs.innerHTML = seats.map((index, seat) =>
-                '<button type="button" role="tab" aria-selected="' + (index === this.current) + '" data-tab="' + index + '">' + SEAT_NAMES[seat] + '号位 · ' + esc(this.aiConfigs[index].name) + '</button>').join('');
+                '<button type="button" role="tab" aria-selected="' + (index === this.current) + '" data-tab="' + index + '">' + this.slotLabel(seat) + ' · ' + esc(this.aiConfigs[index].name) + '</button>').join('');
             tabs.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
                 this.saveCurrent();
                 this.current = Number(b.dataset.tab);
@@ -500,7 +609,7 @@
             }));
             const targets = document.getElementById('syncTargets');
             targets.innerHTML = seats.map((index, seat) => index === this.current ? '' :
-                '<label class="check"><input type="checkbox" data-sync-to="' + index + '"> ' + SEAT_NAMES[seat] + '号位</label>').join('');
+                '<label class="check"><input type="checkbox" data-sync-to="' + index + '"> ' + this.slotLabel(seat) + '</label>').join('');
         }
 
         activeConfigIndices() {
@@ -576,7 +685,7 @@
             this.renderGuests();
             this.renderTabs();
             const seats = this.activeConfigIndices();
-            toast('已同步给 ' + targets.map(i => SEAT_NAMES[seats.indexOf(i)] + '号位').join('、'));
+            toast('已同步给 ' + targets.map(i => this.slotLabel(seats.indexOf(i))).join('、'));
         }
 
         // 整理成服务器 normalize_config 认识的格式（apiUrl / apiKey 会在引擎侧规范化）。
@@ -603,6 +712,7 @@
 
         // 组装开局配置：正式选将直接进对局，自由选将进入选将页。带 Key 的完整配置只写 sessionStorage；localStorage 里的副本去掉 Key。
         async startGame() {
+            if (!this.activeMode() || !this.isModeOpen(this.selectedMode)) { toast('请选择当前服务支持的玩法', {bad:true}); return; }
             this.savePrefs();
             if (this.dialog.open) this.saveCurrent();
             if (!store.get('lobbyAIMigrated', false)) this.restoreAIConfigs();
@@ -629,7 +739,7 @@
                 chat_level: document.getElementById('chatLevel').value,
                 banter_level: this.prefs.banterLevel,
                 cheat_mode: document.getElementById('cheatMode').checked,
-                hide_dead_identity: document.getElementById('hideDeadIdentity').checked,
+                hide_dead_identity: this.isIdentityMode() && document.getElementById('hideDeadIdentity').checked,
                 // standard = 正式选将（直接进对局，选将面板在对局页内）；free = 自由选将（沿用选将页）
                 hero_draft: this.supportsHeroDraft() && !document.getElementById('freeDraft').checked ? 'standard' : 'free',
                 custom_worldbook: store.get('worldbook', []),
@@ -637,9 +747,10 @@
                 trustee_default: ais[0] ? Object.assign({}, ais[0]) : null
             };
             config.profile_id = this.getProfileId();
+            if (this.selectedMode === '2v2') config.rank_human_seat = this.rankSeat();
             if (deckId) {
                 config.deck_id = deckId;
-                try { localStorage.setItem('active_deck', deckId); } catch (_) {}
+                if (BASE_OPEN_MODES.has(this.selectedMode)) { try { localStorage.setItem('active_deck', deckId); } catch (_) {} }
             }
             const active = this.activeMode();
             const identityMode = !active || (active.identities_public === false && active.victory === 'identity');
@@ -715,7 +826,7 @@
                     document.getElementById('winStreak').textContent = profile.win_streak || 0;
                     document.getElementById('totalGames').textContent = profile.total_games || 0;
                     document.getElementById('cardCount').textContent = profile.identity_cards || 0;
-                    document.getElementById('identityCardSection').hidden = !(profile.identity_cards > 0);
+                    document.getElementById('identityCardSection').hidden = !this.isIdentityMode() || !(profile.identity_cards > 0);
                     this.cardCount = profile.identity_cards || 0;
                     this.renderIdentityCard();
                     const status = document.getElementById('recordStatus');

@@ -19,7 +19,7 @@
     const SGS = global.SGS;
     const esc = SGS.esc;
 
-    const IDENTITY_TEXT = { lord: '主公', loyalist: '忠臣', rebel: '反贼', spy: '内奸' };
+    const IDENTITY_TEXT = { lord: '主公', loyalist: '忠臣', rebel: '反贼', spy: '内奸', landlord: '地主', farmer: '农民', team_a: 'A队', team_b: 'B队' };
     const SKILL_TAG = { lord: '主公技', locked: '锁定技', limited: '限定技', awaken: '觉醒技', active: '主动技' };
 
     const S = {
@@ -94,7 +94,7 @@
             '<span class="hd-c-name">' + esc(String(hero.name).replace(/^界/, '')) + '</span></button>';
     }
 
-    function detailHTML(hero, bonus) {
+    function detailHTML(hero, bonus, bonusRole = '主公') {
         if (!hero) {
             return '<div class="hd-detail empty">点一张武将牌，查看技能说明</div>';
         }
@@ -102,11 +102,47 @@
         return '<div class="hd-detail">' +
             '<div class="hd-d-head"><b class="hd-d-name">' + esc(hero.name) + '</b>' +
             (hero.title ? '<span class="hd-d-title">' + esc(hero.title) + '</span>' : '') +
-            '<span class="hd-d-meta">' + esc(hero.faction) + ' · 体力 ' + hp + (bonus ? '（含主公 +' + bonus + '）' : '') + '</span></div>' +
+            '<span class="hd-d-meta">' + esc(hero.faction) + ' · 体力 ' + hp + (bonus ? '（含' + bonusRole + ' +' + bonus + '）' : '') + '</span></div>' +
             '<div class="hd-d-skills">' + (hero.skills || []).map(s =>
                 '<p class="hd-d-skill"><b>【' + esc(s.name) + '】</b>' +
                 (SKILL_TAG[s.lord_skill ? 'lord' : s.type] ? '<i class="hd-tag' + (s.lord_skill ? ' lord' : '') + '">' + SKILL_TAG[s.lord_skill ? 'lord' : s.type] + '</i>' : '') +
                 esc(s.description || '') + '</p>').join('') + '</div></div>';
+    }
+
+    function isBid(request = S.req) {
+        return request?.kind === 'choose_option' && request.selection?.skill_name === '叫地主';
+    }
+
+    function stageOf(request = S.req) {
+        return isBid(request) ? 'landlord_bid' : request?.draft?.stage;
+    }
+
+    function teammateCandidates(candidates) {
+        if (!Array.isArray(candidates) || !candidates.length) return '';
+        // Authorized teammate candidates, carried only by this viewer's individual draft request.
+        return '<section class="hd-team-candidates"><b>队友候选（仅本队可见）</b><div class="hd-team-grid">' +
+            candidates.map(hero => '<span class="hd-team-hero" title="' + esc(hero.name) + '">' +
+                SGS.heroImgHTML(hero.id, hero.name) + '<b>' + esc(hero.name) + '</b></span>').join('') +
+            '</div></section>';
+    }
+
+    function biddingHTML() {
+        const req = S.req;
+        const heroes = Array.isArray(req.bid_heroes) ? req.bid_heroes : [];
+        return '<div class="hd-sheet hd-bid-sheet" role="group" aria-label="叫地主">' +
+            '<header class="hd-head"><div class="hd-who"><span class="seal id-landlord">主</span><div class="hd-who-txt"><b>叫地主</b>' +
+            '<span>选择叫分，3分立即成为地主</span></div></div>' +
+            '<div class="hd-timer" id="hdTimer" aria-label="剩余时间"><span class="hd-sec">–</span></div></header>' +
+            (heroes.length ? '<section class="hd-team-candidates"><b>你的候选武将</b><div class="hd-team-grid">' +
+                heroes.map(hero => '<span class="hd-team-hero" title="' + esc(hero.name) + '">' + SGS.heroImgHTML(hero.id, hero.name) +
+                    '<b>' + esc(hero.name) + '</b></span>').join('') + '</div></section>' : '') +
+            '<p class="hd-bid-prompt">' + esc(heroes.length ? String(req.prompt || '').split('。\n你的候选：')[0] : req.prompt || '请从服务器提供的可用叫分中选择。') + '</p>' +
+            '<div class="hd-bid-options">' + (req.options || []).map((opt, index) =>
+                '<button type="button" class="btn' + (S.picked === index ? ' confirm on' : '') + '" data-bid-i="' + index +
+                '" aria-pressed="' + (S.picked === index) + '"' + (req.expired ? ' disabled' : '') + '>' +
+                esc(opt.label || opt.name || '') + '</button>').join('') + '</div>' +
+            '<footer class="hd-foot"><button type="button" class="btn confirm hd-ok" id="hdOk"' +
+            (S.picked < 0 || req.expired ? ' disabled' : '') + '>' + (req.expired ? '时间到' : '确定叫分') + '</button></footer></div>';
     }
 
     function headHTML(identity, seat, hint) {
@@ -136,7 +172,7 @@
             sig = ['c', S.req.request_id, S.picked, S.req.expired ? 'x' : '', lordHero() ? lordHero().id : ''].join('|');
         } else {
             const left = hd.pending_ids ? hd.pending_ids.length : 0;
-            sig = ['w', hd.stage, left, mine ? mine.hero_name : '', lordHero() ? lordHero().id : ''].join('|');
+            sig = ['w', hd.stage, (hd.pending_ids || []).join(','), mine ? mine.hero_name : '', mine?.identity || '', lordHero() ? lordHero().id : ''].join('|');
         }
         el.hidden = false;
         document.body.classList.add('hd-open');
@@ -144,40 +180,51 @@
         S.sig = sig;
 
         if (choosing) {
-            const d = S.req.draft || {};
-            const heroes = S.req.heroes || [];
-            const bonus = d.hp_bonus || 0;
-            const hint = d.stage === 'lord'
-                ? '你是主公，先选武将。选定后全桌可见，其余角色再各自挑选。'
-                : '主公已公开所选武将，请从下面的候选里选一名。其他角色的候选你看不到。';
-            const cols = heroes.length <= 5 ? heroes.length : Math.ceil(heroes.length / 2);
-            el.innerHTML =
-                '<div class="hd-sheet" role="group" aria-label="选将">' +
-                headHTML(d.identity, d.seat, hint) +
-                (d.stage === 'lord' ? '' : lordRow()) +
-                '<div class="hd-grid" style="--cols:' + Math.max(1, cols) + '">' +
-                heroes.map((h, i) => cardHTML(h, i, bonus)).join('') + '</div>' +
-                detailHTML(S.picked >= 0 ? heroes[S.picked] : null, bonus) +
-                '<footer class="hd-foot"><button type="button" class="btn confirm hd-ok" id="hdOk"' +
-                (S.picked < 0 || S.req.expired ? ' disabled' : '') + '>' + (S.req.expired ? '时间到' : '确定') + '</button></footer>' +
-                '</div>';
-            el.querySelectorAll('.hd-card').forEach(btn => btn.addEventListener('click', () => pick(Number(btn.dataset.i))));
+            if (isBid()) {
+                el.innerHTML = biddingHTML();
+                el.querySelectorAll('[data-bid-i]').forEach(btn => btn.addEventListener('click', () => pick(Number(btn.dataset.bidI))));
+            } else {
+                const d = S.req.draft || {};
+                const heroes = S.req.heroes || [];
+                const bonus = d.hp_bonus || 0;
+                const hint = d.stage === 'lord'
+                    ? '你是主公，先选武将。选定后全桌可见，其余角色再各自挑选。'
+                    : d.stage === 'team' ? '从自己的候选中选一名武将；可参考队友候选，双方选完统一公开。'
+                    : d.stage === 'landlord_heroes' ? '地主身份已确定。选择一名自己的武将；其余人未公开的选择不可见。'
+                    : '主公已公开所选武将，请从下面的候选里选一名。其他角色的候选你看不到。';
+                const cols = heroes.length <= 5 ? heroes.length : Math.ceil(heroes.length / 2);
+                el.innerHTML =
+                    '<div class="hd-sheet" role="group" aria-label="选将">' +
+                    headHTML(d.identity, d.seat, hint) +
+                    (d.stage === 'others' ? lordRow() : '') +
+                    '<div class="hd-grid" style="--cols:' + Math.max(1, cols) + '">' +
+                    heroes.map((h, i) => cardHTML(h, i, bonus)).join('') + '</div>' +
+                    teammateCandidates(d.teammate_candidates) +
+                    detailHTML(S.picked >= 0 ? heroes[S.picked] : null, bonus, d.stage === 'landlord_heroes' ? '地主' : '主公') +
+                    '<footer class="hd-foot"><button type="button" class="btn confirm hd-ok" id="hdOk"' +
+                    (S.picked < 0 || S.req.expired ? ' disabled' : '') + '>' + (S.req.expired ? '时间到' : '确定') + '</button></footer>' +
+                    '</div>';
+                el.querySelectorAll('.hd-card').forEach(btn => btn.addEventListener('click', () => pick(Number(btn.dataset.i))));
+            }
             const ok = el.querySelector('#hdOk');
             if (ok) ok.addEventListener('click', submit);
             paintTimer();
         } else {
             const iAmLord = mine && mine.identity === 'lord';
             const left = (hd.pending_ids || []).length;
+            const identityMode = hd.stage === 'lord' || hd.stage === 'others';
             let hint;
-            if (hd.stage === 'lord') hint = iAmLord ? '' : '主公正在选将，请稍候。';
+            if (hd.stage === 'landlord_bid') {
+                const pending = (S.state.players || []).find(p => (hd.pending_ids || []).includes(p.id));
+                hint = (pending ? pending.name : '其他玩家') + '正在叫地主，请稍候。';
+            } else if (hd.stage === 'lord') hint = iAmLord ? '' : '主公正在选将，请稍候。';
             else hint = '其他角色选将中' + (left ? '（还有 ' + left + ' 位）' : '') + '，马上开局。';
-            // 别人选完前自己的武将不在公开状态里：提交后用本地记住的所选候选兜底（断线重连后再没有，则不显示这一行）
             const own = mine && mine.hero && mine.hero.id ? mine.hero
-                : (S.submitted && S.req && S.picked >= 0 ? (S.req.heroes || [])[S.picked] : null);
+                : (S.submitted && S.req && !isBid() && S.picked >= 0 ? (S.req.heroes || [])[S.picked] : null);
             el.innerHTML =
                 '<div class="hd-sheet waiting" role="status">' +
                 headHTML(mine && mine.identity, mine && mine.seat, hint) +
-                lordRow() +
+                (identityMode ? lordRow() : '') +
                 (own ? '<div class="hd-mine"><span class="hd-lord-k">你选择了</span><b>' + esc(own.name) + '</b>' +
                     '<span class="hd-lord-sk">' + skillTags(own) + '</span></div>' : '') +
                 '<div class="hd-dots" aria-hidden="true"><i></i><i></i><i></i></div></div>';
@@ -208,14 +255,15 @@
                 S.sig = '';
                 render();
                 const hint = root() && root().querySelector('.hd-hint');
-                if (hint) hint.textContent = '时间到，系统已随机替你选择武将。';
+                if (hint) hint.textContent = '时间到，等待系统代为选择。';
             }
         }, 250);
     }
 
     // ------------------------------------------------------------------ 交互
     function pick(index) {
-        if (!S.req || S.submitted || S.req.expired) return;
+        if (!S.req || S.submitted || S.req.expired || !Number.isInteger(index) || index < 0 ||
+            index >= (isBid() ? S.req.options || [] : S.req.heroes || []).length) return;
         S.picked = index;
         render();
         // 小屏上点选后让技能说明可见（面板内部滚动，不影响整页）
@@ -248,10 +296,11 @@
             const hd = state && state.hero_draft;
             const mine = me();
             // 请求之后的状态里自己已不在"还在选"名单里：被托管 / 超时代选了，收起选择区。
-            if (S.req && hd && hd.active && mine && S.req.draft && hd.stage === S.req.draft.stage &&
-                    !(hd.pending_ids || []).includes(mine.id)) {
-                S.submitted = true;
+            if (S.req && hd && hd.active && stageOf() !== hd.stage) {
+                S.req = null; S.submitted = false; S.picked = -1;
             }
+            if (S.req && hd && hd.active && mine && stageOf() === hd.stage &&
+                    !(hd.pending_ids || []).includes(mine.id)) S.submitted = true;
             if (!hd || !hd.active) { S.req = null; S.submitted = false; }
             render();
         },

@@ -9,9 +9,10 @@
     <link rel="stylesheet" href="css/sgs.css?v=20261212friends">
     <link rel="stylesheet" href="css/game.css?v=20261206ui1">
     <link rel="stylesheet" href="css/table_v3.css?v=20261023p1">
-    <link rel="stylesheet" href="css/hero_draft.css?v=20261024h2">
+    <link rel="stylesheet" href="css/hero_draft.css?v=20261223a">
     <link rel="stylesheet" href="css/table_m4.css?v=20261025a">
     <link rel="stylesheet" href="css/room.css?v=20261209room1">
+    <link rel="stylesheet" href="css/table_modes.css?v=20261223a">
 </head>
 <body class="game-page">
 <div class="battle" id="battle" data-palette="shan">
@@ -39,6 +40,7 @@
             <!-- 左上信息牌（第三稿）：轮数/牌堆/弃牌，场上身份存活数，自己的胜利目标 -->
             <div class="hud-info">
                 <div class="hud-row">
+                    <span class="hud-mode" id="modeLabel" hidden></span>
                     <span class="hud-round">第 <b id="rn">-</b> 轮</span>
                     <span class="hud-pile" title="牌堆剩余">牌堆 <b id="dc">-</b></span>
                     <span class="hud-pile" title="弃牌堆">弃牌 <b id="discardCount">0</b></span>
@@ -61,7 +63,7 @@
         <!-- AI 思考时出现的快捷入口：一键打开战报 -->
         <button class="peek-log" id="peekLog" type="button" hidden>战报 ›</button>
 
-        <!-- 四名对手的座位由脚本按座次生成 -->
+        <!-- 每种模式的对手按公开座次、相对玩家位置生成 -->
         <div class="seats" id="opponents"></div>
 
         <!-- 中央处理区：刚打出的牌 -->
@@ -239,9 +241,9 @@
 <script src="js/global_settings.js?v=20261206ui1"></script>
 <script src="js/connection_library.js?v=20261025c"></script>
 <script src="js/chat_panel.js?v=20261206ui1"></script>
-<script src="js/hero_draft_panel.js?v=20261024h1"></script>
+<script src="js/hero_draft_panel.js?v=20261223a"></script>
 <script src="js/room_ui.js?v=20261209room1"></script>
 <script src="js/fx_bolt.js?v=20261024b3"></script>
-<script src="js/game_main.js?v=20261212friends"></script>
+<script src="js/game_main.js?v=20261223a"></script>
 </body>
 </html>

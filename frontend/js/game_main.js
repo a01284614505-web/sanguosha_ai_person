@@ -234,7 +234,8 @@
             ? '<div class="s-status thinking">思考中</div>' : '';
         // 身份未公开的座位：问号身份牌可以点开，手动标记“我猜他是谁”（和官方一样，只有自己看得到）。
         let idSeal = SGS.identitySeal(identity);
-        if (!identity && !isMe) {
+        const hiddenIdentityMode = !G.state || !['2v2', '斗地主'].includes(G.state.mode);
+        if (!identity && !isMe && hiddenIdentityMode) {
             const m = G.marks[p.id];
             const info = m ? SGS.IDENTITY[m] : null;
             idSeal = '<span class="seal id-mark ' + (info ? 'id-' + m + ' marked' : 'id-unknown') + '" data-mark-seat="' + p.id +
@@ -264,8 +265,18 @@
     }
 
     /** 武将框下方的名签：“N号 名字”。.s-name 的元素与文字格式保持不变（测试依赖）。 */
+    function teammateHandFor(id) {
+        const state = G.state;
+        // Only the current server-authorized recipient projection, never a guessed or cached hand.
+        if (!state || state.mode !== '2v2' || !Number.isInteger(state.viewer_id) ||
+            state.viewer_id !== G.meId || id === state.viewer_id) return null;
+        const privateHand = state.teammate_hand;
+        return privateHand && privateHand.player_id === id && Array.isArray(privateHand.cards) ? privateHand.cards : null;
+    }
+
     function seatNameHTML(p) {
-        return '<span class="s-name">' + (p.seat ? '<b>' + p.seat + '号</b> ' : '') + esc(p.name) + '</span>';
+        return '<span class="s-name">' + (p.seat ? '<b>' + p.seat + '号</b> ' : '') + esc(p.name) + '</span>' +
+            (teammateHandFor(p.id) !== null ? '<span class="seat-ally-tag" title="点击武将框查看队友手牌">队友</span>' : '');
     }
 
     /** 武将框下方的装备栏（只列出已装备的格子）。 */
@@ -281,7 +292,20 @@
     /** 渲染四名对手。座位 DOM 只建一次，之后按签名增量更新，气泡/特效不会被冲掉。 */
     function renderSeats() {
         const box = document.getElementById('opponents');
-        box.classList.toggle('eight-solo', G.players.length === 8);
+        const battle = document.getElementById('battle');
+        const count = G.players.length;
+        const viewing = G.meId === null ? 'spectator' : 'player';
+        box.dataset.count = String(count);
+        box.dataset.viewer = viewing;
+        battle.dataset.seatCount = String(count);
+        battle.dataset.viewer = viewing;
+        battle.dataset.mode = G.state?.mode || '';
+        const activeIds = new Set(G.players.map(p => String(p.id)));
+        Object.keys(G.seatEls).filter(id => !activeIds.has(id)).forEach(id => {
+            G.seatEls[id].remove();
+            delete G.seatEls[id];
+            delete G.seatSig[id];
+        });
         const t = currentTargeting();
         const curId = G.state ? G.state.current_player_id : null;
         G.players.forEach(p => {
@@ -310,6 +334,10 @@
                 G.seatEls[p.id] = el;
             }
             const cls = ['seat', 'pos-' + seatPos(p.id), 'faction-' + ((p.hero || {}).faction || '群')];
+            el.dataset.seat = String(p.seat || seatPos(p.id) + 1);
+            el.style.order = String(p.seat || seatPos(p.id) + 1);
+            if (p.identity_revealed && SGS.IDENTITY[p.identity]) cls.push('role-' + p.identity);
+            if (teammateHandFor(p.id) !== null) cls.push('teammate');
             if (p.id === curId) cls.push('current');
             if (!p.alive) cls.push('dead');
             if (t) {
@@ -332,7 +360,8 @@
                 el.querySelector('.seat-namebar').innerHTML = nameHTML;
                 el.querySelector('.seat-equips').innerHTML = equipHTML;
             }
-            el.querySelector('.seat-frame').setAttribute('aria-label', p.name + '，' + (p.hero_name || '') + '，体力' + p.hp + '/' + p.max_hp + '，手牌' + p.hand_count);
+            el.querySelector('.seat-frame').setAttribute('aria-label', p.name + '，' + (p.hero_name || '') + '，体力' + p.hp + '/' + p.max_hp + '，手牌' + p.hand_count +
+                (teammateHandFor(p.id) !== null ? '，队友，点击查看手牌' : ''));
         });
     }
 
@@ -383,14 +412,15 @@
         // 技能按钮：引擎给了 use_skill 候选的技能会亮起（ready），正在发动的为 on。
         // 每个按钮都带说明数据，悬停/长按可看技能全文。
         const readySkills = new Set(isMyPlay() ? (G.turn.actions || []).filter(a => a.type === 'use_skill').map(a => a.skill_name) : []);
-        const skills = (hero.skills || []).map(s => typeof s === 'string' ? { name: s } : s);
+        const skills = (hero.skills || []).map(s => typeof s === 'string' ? { name: s } : s)
+            .concat((p.scene_skills || []).map(s => ({...s, scene: true})));
         // 长条按钮（W5）：左侧宝石、中间技能名、右侧状态（可发动 / 发动中 / 技能类型）
         const skillHTML = skills.map(s => {
             const ready = readySkills.has(s.name);
             const on = G.sel && G.sel.kind === 'skill' && G.sel.name === s.name;
             // 右侧小字：可发动 / 发动中；否则写技能类型（R4），引擎里的原始类型值换成中文
-            const state = ready ? '可发动' : on ? '发动中' : esc(SKILL_TYPE_LABEL[s.type] || '');
-            return '<button type="button" class="skill-btn' + (ready ? ' ready' : '') + (on ? ' on' : '') + '" data-skill="' + esc(s.name) + '"' +
+            const state = ready ? '可发动' : on ? '发动中' : (s.scene ? '场景技' : esc(SKILL_TYPE_LABEL[s.type] || ''));
+            return '<button type="button" class="skill-btn' + (ready ? ' ready' : '') + (on ? ' on' : '') + (s.scene ? ' scene-skill' : '') + '" data-skill="' + esc(s.name) + '"' +
                 ' data-skill-name="' + esc(s.name) + '" data-skill-desc="' + esc(s.description || '') + '" data-skill-type="' + esc(s.type || '') + '">' +
                 '<span class="sk-name">' + esc(s.name) + '</span><span class="sk-state">' + state + '</span></button>';
         }).join('');
@@ -1477,8 +1507,11 @@
     // 左上信息牌（第三稿）：身份局显示场上各身份的存活数（总配置减去已亮明的阵亡者），以及自己的胜利目标
     const MODE_IDENTITIES = {
         '5人身份局': ['lord', 'loyalist', 'rebel', 'rebel', 'spy'],
-        '8人身份局': ['lord', 'loyalist', 'loyalist', 'rebel', 'rebel', 'rebel', 'rebel', 'spy']
+        '8人身份局': ['lord', 'loyalist', 'loyalist', 'rebel', 'rebel', 'rebel', 'rebel', 'spy'],
+        '2v2': ['team_a', 'team_a', 'team_b', 'team_b'],
+        '斗地主': ['landlord', 'farmer', 'farmer']
     };
+    const MODE_LABEL = {'5人身份局': '五人局', '8人身份局': '八人局', '2v2': '2v2排位', '斗地主': '斗地主'};
     const IDENTITY_GOAL = {
         lord: '消灭所有反贼与内奸', loyalist: '保护主公，消灭反贼与内奸', rebel: '消灭主公',
         spy: '先清场，最后单挑主公', team_a: '消灭 B 队全部角色', team_b: '消灭 A 队全部角色',
@@ -1490,6 +1523,11 @@
         document.getElementById('rn').textContent = s.round;
         document.getElementById('dc').textContent = s.deck_count;
         document.getElementById('discardCount').textContent = s.discard_count || 0;
+        const label = document.getElementById('modeLabel');
+        if (label) {
+            label.textContent = MODE_LABEL[s.mode] || '';
+            label.hidden = !label.textContent;
+        }
         const ids = document.getElementById('idCounts');
         const pool = MODE_IDENTITIES[s.mode || '5人身份局'];
         if (ids) {
@@ -1498,11 +1536,12 @@
                 const left = {};
                 pool.forEach(k => { left[k] = (left[k] || 0) + 1; });
                 G.players.forEach(p => { if (!p.alive && p.identity && left[p.identity] > 0) left[p.identity] -= 1; });
-                const html = ['lord', 'loyalist', 'rebel', 'spy'].map(k =>
+                const visibleRoles = s.hero_draft?.stage === 'landlord_bid' ? [] : [...new Set(pool)];
+                const html = visibleRoles.map(k =>
                     '<span class="hid' + (left[k] ? '' : ' zero') + '" title="' + SGS.IDENTITY[k].name + '存活 ' + (left[k] || 0) + '">' +
                     SGS.identitySeal(k) + '<b>' + (left[k] || 0) + '</b></span>').join('');
                 if (ids.innerHTML !== html) ids.innerHTML = html;
-                ids.hidden = false;
+                ids.hidden = visibleRoles.length === 0;
             }
         }
         const goal = document.getElementById('goalText');
@@ -1523,6 +1562,7 @@
         renderActionBar();
         renderShownPool();
         renderPostDeath();
+        syncTeammateHand();
         measureSeatRow();
     }
 
@@ -1535,9 +1575,27 @@
         const opp = document.getElementById('opponents');
         if (!field || !opp) return;
         const f = field.getBoundingClientRect();
-        let bottom = 0;
-        opp.querySelectorAll('.seat').forEach(el => { bottom = Math.max(bottom, el.getBoundingClientRect().bottom); });
-        if (bottom > 0) field.style.setProperty('--seats-b', Math.round(bottom - f.top) + 'px');
+        const hud = field.querySelector('.hud');
+        const bar = document.getElementById('actionBar');
+        const set = (name, value) => {
+            const px = Math.round(value) + 'px';
+            if (field.style.getPropertyValue(name) !== px) field.style.setProperty(name, px);
+        };
+        set('--field-h', f.height);
+        set('--hud-b', hud ? hud.getBoundingClientRect().bottom - f.top : 40);
+        let bottom = 0, topRow = 0;
+        opp.querySelectorAll('.seat').forEach(el => {
+            const b = el.getBoundingClientRect().bottom - f.top;
+            bottom = Math.max(bottom, b);
+            if (getComputedStyle(el).gridRowStart === '1') topRow = Math.max(topRow, b);
+        });
+        set('--seats-b', bottom);
+        set('--seats-top-b', topRow || bottom);
+        const actionTop = bar && bar.getClientRects().length && !bar.classList.contains('idle')
+            ? Math.max(0, Math.min(f.height, bar.getBoundingClientRect().top - f.top)) : f.height - 8;
+        set('--action-top', actionTop);
+        const useWholeStrip = innerWidth <= 600 && innerHeight >= innerWidth || innerHeight <= 560;
+        set('--arena-space', Math.max(28, actionTop - (useWholeStrip ? bottom : topRow || bottom)));
     }
 
     function renderPostDeath() {
@@ -1777,9 +1835,13 @@
     /** 场外响应 / 选择请求：开倒计时；手机上若开着聊天抽屉就先收起，免得挡住操作。 */
     gameClient.onRequireResponse = function (data) {
         // 选将请求由选将面板接管（它自己管倒计时与提交），不进通用的操作条。
-        if (data.kind === 'choose_hero' && window.HeroDraftPanel) {
+        const bidding = data.kind === 'choose_option' && data.selection?.skill_name === '叫地主';
+        if ((data.kind === 'choose_hero' || bidding) && window.HeroDraftPanel) {
+            G.req = null;
+            G.picked = [];
             beginIdleWatch();
             HeroDraftPanel.onRequest(data);
+            if (ChatPanel.isDrawer() && ChatPanel.isOpen()) ChatPanel.close();
             return;
         }
         G.req = data;
@@ -2118,6 +2180,24 @@
 
     // ------------------------------------------------------------------ 武将信息 / AI 设置
     /** 武将信息弹窗：身份、体力、手牌数、装备与判定区（含说明）、全部技能。 */
+    function syncTeammateHand() {
+        const modal = document.getElementById('playerInfoModal');
+        const section = document.getElementById('teammateHandSection');
+        if (!modal || !section) return;
+        const id = Number(modal.dataset.playerId);
+        const cards = modal.open && Number.isInteger(id) ? teammateHandFor(id) : null;
+        if (cards === null) {
+            section.hidden = true;
+            section.replaceChildren();
+            return;
+        }
+        section.hidden = false;
+        section.innerHTML = '<h3 class="info-h">队友手牌 · ' + cards.length + ' 张</h3>' +
+            '<p class="teammate-private-note">仅你与队友可见，不会发布到席间聊天。</p>' +
+            (cards.length ? '<div class="teammate-hand">' + cards.map(card =>
+                SGS.cardHTML(card, {noDetail: true})).join('') + '</div>' : '<p class="muted">队友当前没有手牌。</p>');
+    }
+
     function openPlayerInfo(id) {
         const p = playerById(id);
         if (!p) return;
@@ -2147,13 +2227,19 @@
             '</div></div>' +
             '<h3 class="info-h">武将技能</h3><div class="info-skills">' + (hero.skills || []).map(s =>
                 '<div class="info-skill"><b>' + esc(s.name) + '</b>' + (SGS.SKILL_TAG[s.type] && s.type !== 'trigger' ? '<small class="muted">' + SGS.SKILL_TAG[s.type] + '</small><br>' : '') + esc(s.description || '') + '</div>').join('') + '</div>' +
+            ((p.scene_skills || []).length ? '<h3 class="info-h">场景技能</h3><div class="info-skills">' +
+                p.scene_skills.map(s => '<div class="info-skill"><b>' + esc(s.name) + '</b><small class="muted">' +
+                    esc(SKILL_TYPE_LABEL[s.type] || '场景技') + '</small><br>' + esc(s.description || '') + '</div>').join('') + '</div>' : '') +
+            '<section id="teammateHandSection" hidden></section>' +
             (eqItems ? '<h3 class="info-h">装备</h3><div class="info-skills">' + eqItems + '</div>' : '') +
             (judgeItems ? '<h3 class="info-h">判定区</h3><div class="info-skills">' + judgeItems + '</div>' : '') +
             (p.is_ai ? '<div class="dialog-actions"><button type="button" class="btn" id="infoAiBtn">调整这名 AI 的模型</button></div>' : '');
         const btn = document.getElementById('infoAiBtn');
         if (btn) btn.addEventListener('click', () => { document.getElementById('playerInfoModal').close(); openAISettings(id); });
         const d = document.getElementById('playerInfoModal');
+        d.dataset.playerId = String(id);
         if (!d.open) d.showModal();
+        syncTeammateHand();
     }
 
     let providerList = null;
@@ -2417,7 +2503,12 @@
         document.getElementById('pauseBtn').addEventListener('click', () => { if (!G.ended) setPause(true); });
         document.getElementById('resumeBtn').addEventListener('click', () => setPause(false));
         document.getElementById('logToggle').addEventListener('click', () => ChatPanel.open('log'));
-        window.addEventListener('resize', measureSeatRow);
+        window.addEventListener('resize', () => requestAnimationFrame(measureSeatRow));
+        if (window.ResizeObserver) {
+            const observer = new ResizeObserver(() => requestAnimationFrame(measureSeatRow));
+            observer.observe(document.getElementById('field'));
+        }
+        document.getElementById('playerInfoModal').addEventListener('close', syncTeammateHand);
         document.getElementById('sbtn').addEventListener('click', () => window.openGlobalSettings && window.openGlobalSettings());
         document.getElementById('trusteeBtn').addEventListener('click', openTrusteeDialog);
         document.getElementById('trusteeSource').addEventListener('change', trusteeSourceChanged);

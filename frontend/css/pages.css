@@ -22,10 +22,11 @@
     grid-template-columns: minmax(0, 1fr) 340px;
     gap: 20px;
     align-items: start;
-    grid-template-areas: "mode seat" "guests seat";
-    grid-template-rows: auto 1fr;
+    grid-template-areas: "mode seat" "modes seat" "guests seat";
+    grid-template-rows: auto auto 1fr;
 }
 .lobby-grid > .mode-hall { grid-area: mode; }
+.lobby-grid > .lobby-mode-choices { grid-area: modes; margin: 0; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .lobby-grid > .seat-panel { grid-area: seat; }
 .lobby-grid > .guests { grid-area: guests; margin: 0; }
 .lobby-section-note { font: normal 13px var(--font-ui); color: var(--text-dim); }
@@ -340,7 +341,7 @@ pre.preview { margin: 0; padding: 10px; border-radius: 6px; background: var(--in
 /* ============================== 响应式 ============================== */
 @media (max-width: 960px) {
     .lobby-grid, .pick-layout, .result-grid { grid-template-columns: 1fr; }
-    .lobby-grid { grid-template-areas: "mode" "seat" "guests"; grid-template-rows: auto; }
+    .lobby-grid { grid-template-areas: "mode" "modes" "seat" "guests"; grid-template-rows: auto; }
     .guest-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .hero-detail { position: static; }
 }
@@ -486,3 +487,53 @@ pre.preview { margin: 0; padding: 10px; border-radius: 6px; background: var(--in
 .settings-advanced > p { margin: 12px 0 0; }
 .settings-advanced-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); margin-top: 12px; }
 .settings-advanced-grid > .frame { min-width: 0; padding: 14px; }
+
+/* New local modes: reuse warm-paper/night-ink tokens and keep controls touch-sized. */
+.rank-seat-field { display:grid; gap:5px; min-width:0; }
+.rank-seat-field small { font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+.seal.id-landlord { --seal-bg:var(--id-lord); color:#fff4d6; }
+.seal.id-farmer { --seal-bg:var(--id-rebel); }
+.seal.id-team_a { --seal-bg:var(--id-spy); }
+.seal.id-team_b { --seal-bg:var(--shu); }
+.guest-role { display:inline-block; font-size:12px; margin-top:3px; }
+.guest-role.ally { color:var(--ok); }
+.guest-role.opponent { color:var(--bad); }
+.lobby-grid > .lobby-mode-choices .mode-choice { min-height:104px; }
+.guest-row[data-ai-count="2"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (min-width: 961px) {
+ .guest-row[data-ai-count="3"] { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:640px) {
+ .lobby-grid { gap:12px; }
+ .lobby-grid > .lobby-mode-choices .mode-choice { min-height:100px; padding:12px 10px; }
+ .mode-hall .mode-name { font-size:clamp(36px,9vw,52px); }
+ .lobby-grid .ai-player-select, .lobby-grid select, .lobby-grid .btn { min-height:42px; }
+ .seat-panel { padding:16px; }
+}
+#modeCards .mode-choice.selected { border-color:var(--gold); box-shadow:0 0 0 1px var(--gold),0 8px 24px rgba(0,0,0,.22); }
+#modeCards .mode-choice .brush { color:var(--heading); }
+#modeCards .mode-choice.mode-closed .brush { color:var(--text-dim); }
+/* The phone lobby is intentionally a compact dashboard rather than the desktop
+   artwork stacked vertically. Mode descriptions stay in the selected plaque. */
+@media (max-width:640px) {
+ .mode-hall { grid-template-columns:minmax(0,1fr) minmax(90px,30%); padding:15px 14px; gap:8px; }
+ .mode-hall .mode-name { font-size:clamp(24px,7.2vw,31px); line-height:1.12; }
+ .mode-hall .mode-sub { margin:7px 0 10px; font-size:12px; line-height:1.55; }
+ .mode-hall .identity-lineup { gap:5px; }
+ .mode-hall .identity-lineup .seal { width:25px; height:25px; font-size:14px; }
+ .mode-hall .identity-lineup small { font-size:12px; margin-left:0; }
+ .mode-hall .mode-meta { padding-top:9px; gap:4px 10px; font-size:11px; }
+ .mode-hall .hall-art { order:0; height:110px; min-height:0; align-self:center; }
+ .mode-hall .hall-art .portrait { width:51%; border-width:2px; border-radius:4px; }
+ .mode-hall .hall-art .p1 { left:0; top:15%; }
+ .mode-hall .hall-art .p2 { left:25%; top:4%; }
+ .mode-hall .hall-art .p3 { left:49%; top:14%; }
+ .lobby-grid > .lobby-mode-choices .mode-choice { min-height:70px; padding:12px 10px; align-content:center; }
+ #modeCards .mode-choice small:last-child { display:none; }
+ #modeCards .mode-choice.mode-closed small:last-child { display:block; }
+ .lobby-grid .guest-config { grid-template-columns:32px minmax(0,1fr); justify-items:stretch; text-align:left; gap:7px; padding:5px 1px; }
+ .lobby-grid .guest-config .seat-no { width:32px; height:32px; font-size:16px; align-self:center; }
+ .lobby-grid .guest-config strong { font-size:14px; }
+ .lobby-grid .guest-config small, .lobby-grid .guest-config .brain { font-size:11px; }
+ .lobby-grid .guest-role { font-size:11px; }
+}

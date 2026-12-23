@@ -102,6 +102,60 @@ const vm = require('node:vm');
     lobby.renderDraftOption(true);
     assert.equal(element('freeDraft').checked, false);
     assert.equal(element('freeDraft').disabled, false);
+
+    // New local modes: capability gate, real seat order, keys, no forced free mode.
+    lobby.modes.push({id:'斗地主', ai_count:2, player_count:3, identities_public:true, victory:'landlord'},
+                     {id:'2v2', ai_count:3, player_count:4, identities_public:true, victory:'team_elimination'});
+    lobby.modeRules = {};
+    assert.equal(lobby.isModeOpen('2v2'), false);
+    assert.equal(lobby.isModeOpen('斗地主'), false);
+    lobby.modeRules = {'2v2': {standard_draft:true, rank_human_seats:[1,2,3,4], teams:[[1,4],[2,3]]},
+                       '斗地主': {standard_draft:true}};
+    assert.equal(lobby.isModeOpen('2v2'), true);
+    assert.equal(lobby.isModeOpen('斗地主'), true);
+    lobby.prefs = {draftByMode:{}, deckByMode:{}, rankHumanSeat:3};
+    lobby.selectedMode='2v2';
+    lobby.renderModeControls();
+    lobby.renderDraftOption(true);
+    lobby.renderGuests();
+    assert.equal(element('rankSeatRow').hidden,false);
+    assert.equal(element('rankHumanSeat').value,'3');
+    assert.match(element('rankSeatNote').textContent,/三号入席.*二号是你的队友/);
+    assert.equal(element('playMultiplayer').disabled,true);
+    assert.equal(element('roomAddressRow').hidden,true);
+    assert.equal(element('guestRow').dataset.aiCount,'3');
+    assert.match(element('guestRow').innerHTML,/title="四号位">四/);
+    assert.match(element('guestRow').innerHTML,/title="一号位">一/);
+    assert.match(element('guestRow').innerHTML,/title="二号位">二/);
+    assert.equal((element('guestRow').innerHTML.match(/guest-role ally/g)||[]).length,1);
+    assert.equal((element('guestRow').innerHTML.match(/guest-role opponent/g)||[]).length,2);
+    await lobby.startGame();
+    cfg=session.get('gameConfig');
+    assert.equal(cfg.mode,'2v2');assert.equal(cfg.rank_human_seat,3);assert.equal(cfg.hero_draft,'standard');assert.equal(cfg.ais.length,3);
+    assert.equal(cfg.ais[0].apiKey,'fake-local-test-6');
+    element('freeDraft').checked=true;await lobby.startGame();
+    assert.equal(session.get('gameConfig').hero_draft,'free');assert.equal(window.location.href,'select_hero.html');
+    lobby.selectedMode='斗地主';
+    lobby.renderModeControls();lobby.renderDraftOption(true);lobby.renderGuests();
+    assert.equal(element('rankSeatRow').hidden,true);
+    assert.equal(element('guestRow').dataset.aiCount,'2');
+    assert.equal(element('freeDraft').checked,false);
+    assert.match(element('guestRow').innerHTML,/二号报名位/);
+    await lobby.startGame();cfg=session.get('gameConfig');
+    assert.equal(cfg.mode,'斗地主');assert.equal(cfg.ais.length,2);assert.equal(cfg.hero_draft,'standard');assert.equal(cfg.rank_human_seat,undefined);
+    assert.equal(cfg.ais[0].apiKey,'fake-local-test-6');
+    assert.ok(local.get('gameConfig').ais.every(a=>a.apiKey===''));
+    assert.equal(local.get('gameConfig').trustee_default.apiKey,'');
+    lobby.prefs.draftByMode['斗地主']=true;
+    lobby.selectedMode='5人身份局';lobby.renderModeControls();lobby.renderDraftOption(true);lobby.renderGuests();
+    assert.equal(element('playMultiplayer').disabled,false);assert.equal(element('guestRow').dataset.aiCount,'4');
+    lobby.selectedMode='斗地主';lobby.renderDraftOption(true);assert.equal(element('freeDraft').checked,true);
+    lobby.deckList=[{id:'standard'},{id:'extra'},{id:'combined'}];lobby.defaultDeckChoice='standard';lobby.serverDeckChoice='standard';
+    lobby.updateDeckLabel=()=>{};
+    lobby.renderDeckChoice();assert.equal(element('deckSelect').value,'combined');
+    lobby.prefs.deckByMode['斗地主']='extra';lobby.renderDeckChoice();assert.equal(element('deckSelect').value,'extra');
+    lobby.selectedMode='5人身份局';lobby.renderDeckChoice();assert.equal(element('deckSelect').value,'standard');
+
     // Mode probing intentionally closes the socket before the roster may be ready.
     let finishRoster;
     lobby.rosterReady = new Promise(resolve => { finishRoster = resolve; });

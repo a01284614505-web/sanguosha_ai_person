@@ -52,7 +52,11 @@ def test_formal_mode_server_entry_and_history(mode, tmp_path):
                 pick=next(r for r in selections if r['kind']=='choose_hero')
                 assert len(pick['draft']['teammate_candidates'])==5
             else:
-                assert any(r.get('selection',{}).get('skill_name')=='叫地主' for r in selections)
+                bids=[r for r in selections if r.get('selection',{}).get('skill_name')=='叫地主']
+                assert bids and len(bids[0]['bid_heroes'])==3
+                assert all('bid_heroes' not in r.get('state',{}) for r in messages)
+                own=next(r for r in engine.draft_record if r['player_id']==0)
+                assert {h['id'] for h in bids[0]['bid_heroes']} <= set(own['candidates'])
                 assert seat_of(engine.game_state,next(p.id for p in engine.game_state.players if p.identity=='landlord'))==1
         finally:
             task=server.tasks.get(gid)

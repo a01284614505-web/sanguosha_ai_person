@@ -1951,6 +1951,10 @@ class MainEngine:
                 "context": self._serialize_response_context(request.get("context") or {}),
                 "selection": selection_block,
             }
+            if request.get("skill_name") == "叫地主":
+                # 竞拍候选也是私有选择信息，只在本人的 REQUIRE_RESPONSE 中给 UI。
+                payload["bid_heroes"] = [hero_draft.public_hero_card(hero)
+                                         for hero in request.get("bid_heroes") or []]
             if request.get("kind") == "choose_hero":
                 # 候选只随这条只发给本人的请求下发；其他座位的候选不会出现在任何出站消息里。
                 payload["heroes"] = copy.deepcopy(request.get("hero_cards") or [])

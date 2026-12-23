@@ -1,0 +1,198 @@
+/* Four local modes. The art, palette, skill/card components and protocol remain
+   those of table_v3/table_m4; this layer only allocates safe responsive space. */
+
+.hud-mode {
+    color: var(--gold-hi);
+    font: 700 12px/1.2 var(--font-serif);
+    white-space: nowrap;
+}
+.hud-mode[hidden] { display: none; }
+:root[data-theme="light"] .hud-mode { color: #795018; }
+.seal.id-team_a { --seal-bg: #99504a; color: #fff0cb; }
+.seal.id-team_b { --seal-bg: #456b99; color: #f1f6ff; }
+.seal.id-landlord { --seal-bg: #ae7b20; color: #fff7d9; }
+.seal.id-farmer { --seal-bg: #367e68; color: #ebfff5; }
+.seat.teammate .seat-frame { outline: 1px solid #93d7bd; outline-offset: 2px; }
+.seat-namebar { position: relative; }
+.seat-ally-tag {
+    display: inline-block; position: absolute; right: 2px; top: -8px;
+    padding: 1px 4px; border-radius: 4px;
+    background: #235647; color: #d8f9e8; font-size: 10px;
+    box-shadow: 0 0 0 1px #80ac93; pointer-events: none;
+}
+.scene-skill .sk-name { color: var(--gold-hi); }
+.teammate-private-note { color: var(--text-dim); font-size: 12px; margin: 0 0 10px; }
+.teammate-hand {
+    display: flex; flex-wrap: wrap; gap: 10px;
+    padding: 4px; align-items: flex-start;
+}
+.teammate-hand .card { --w: clamp(46px, 15vw, 80px); }
+#teammateHandSection[hidden] { display: none !important; }
+
+/* Reserve the actual rendered HUD height; measured by game_main. Keep
+   the center clear, independent of the number of seats and sidebar width. */
+#opponents[data-count][data-viewer] {
+    position: absolute;
+    z-index: 10;
+    inset: calc(var(--hud-b, 82px) + 6px) 12px 8px;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    grid-template-rows: max-content minmax(0, 1fr);
+    gap: 12px 10px;
+    align-items: start;
+    justify-items: center;
+    padding: 0;
+    --seat-w: clamp(64px, calc(var(--field-h, 500px) * .19), 136px);
+}
+#opponents[data-count="3"][data-viewer] { grid-template-columns: repeat(3, minmax(0, 1fr)); --seat-w: clamp(72px, calc(var(--field-h, 500px) * .25), 162px); }
+#opponents[data-count="4"][data-viewer] { grid-template-columns: repeat(3, minmax(0, 1fr)); --seat-w: clamp(72px, calc(var(--field-h, 500px) * .22), 150px); }
+#opponents[data-count="5"][data-viewer] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#opponents[data-count="8"][data-viewer] { grid-template-columns: repeat(7, minmax(0, 1fr)); --seat-w: clamp(60px, calc(var(--field-h, 500px) * .20), 132px); }
+#opponents[data-count] > .seat {
+    position: relative; inset: auto; width: min(var(--seat-w), 100%); min-width: 0;
+    grid-row: 1; grid-column: auto; align-self: start;
+}
+#opponents[data-count="3"] .pos-1 { grid-column: 3; }
+#opponents[data-count="3"] .pos-2 { grid-column: 1; }
+#opponents[data-count="4"] .pos-1 { grid-column: 3; grid-row: 2; }
+#opponents[data-count="4"] .pos-2 { grid-column: 2; }
+#opponents[data-count="4"] .pos-3 { grid-column: 1; grid-row: 2; }
+#opponents[data-count="5"] .pos-1 { grid-column: 4; grid-row: 2; }
+#opponents[data-count="5"] .pos-2 { grid-column: 3; }
+#opponents[data-count="5"] .pos-3 { grid-column: 2; }
+#opponents[data-count="5"] .pos-4 { grid-column: 1; grid-row: 2; }
+#opponents[data-count="8"] .pos-1 { grid-column: 7; grid-row: 2; }
+#opponents[data-count="8"] .pos-2 { grid-column: 6; grid-row: 2; }
+#opponents[data-count="8"] .pos-3 { grid-column: 5; }
+#opponents[data-count="8"] .pos-4 { grid-column: 4; }
+#opponents[data-count="8"] .pos-5 { grid-column: 3; }
+#opponents[data-count="8"] .pos-6 { grid-column: 2; grid-row: 2; }
+#opponents[data-count="8"] .pos-7 { grid-column: 1; grid-row: 2; }
+#opponents[data-count] .seat .plaque-row:empty { height: 4px; margin: 0; }
+#opponents[data-count] .seat-frame { width: 100%; aspect-ratio: 3/4; touch-action: manipulation; }
+#opponents[data-count] .seat-equips { max-height: 40px; overflow: hidden; }
+#opponents[data-count="8"] .s-plate { padding: 0 4px; gap: 2px; }
+#opponents[data-count="8"] .s-hero { font-size: 14px; letter-spacing: 0; }
+#opponents[data-count] .seat.current .seat-frame { transform: translateY(-2px) scale(1.02); }
+.battle[data-seat-count] .arena {
+    top: calc((var(--seats-top-b, 180px) + var(--action-top, 100%)) / 2);
+    bottom: auto; transform: translate(-50%, -50%); width: min(60%, 520px);
+    --pile-w: clamp(28px, calc(var(--arena-space, 160px) * .36), 80px);
+}
+.battle[data-seat-count="8"] .arena { width: min(43%, 500px); }
+.battle[data-seat-count] .table-cards { min-height: calc(var(--pile-w) * 1.64 + 22px); }
+.battle[data-seat-count] .table-card:not(.old) figcaption { max-width: min(36vw, 240px); }
+.battle[data-seat-count] .shown-pool { max-height: min(65dvh, 420px); overflow-y: auto; }
+.battle[data-seat-count="8"] .ab-options { max-height: min(30dvh, 180px); }
+
+/* A public spectator has no private viewing seat. Every seat (even the old
+   human seat) remains visible; public seat order is used rather than a fake ID. */
+#opponents[data-count][data-viewer="spectator"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: max-content max-content;
+}
+#opponents[data-count="3"][data-viewer="spectator"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#opponents[data-count="4"][data-viewer="spectator"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#opponents[data-count="5"][data-viewer="spectator"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#opponents[data-count][data-viewer="spectator"] > .seat { grid-row: auto; grid-column: auto; }
+.battle[data-viewer="spectator"] { grid-template-rows: minmax(0, 1fr) 0; }
+.battle[data-viewer="spectator"] #myArea { display: none !important; }
+.battle[data-viewer="spectator"] .arena { top: calc((var(--seats-b, 180px) + 100%) / 2); }
+
+/* Portrait: 3/4/5 player modes use 2/3/4 evenly spaced portraits. Eight
+   players use a 4+3 formation, not seven tiny portraits at the same Y. */
+@media (max-width: 600px) and (orientation: portrait) {
+    #opponents[data-count][data-viewer] {
+        inset: calc(var(--hud-b, 44px) + 6px) 8px auto;
+        gap: 9px 8px; grid-template-rows: max-content;
+        --seat-w: min(21vw, 94px);
+    }
+    #opponents[data-count="3"][data-viewer] { grid-template-columns: repeat(2, minmax(0, 1fr)); --seat-w: min(31vw, 110px); }
+    #opponents[data-count="4"][data-viewer] { grid-template-columns: repeat(3, minmax(0, 1fr)); --seat-w: min(27vw, 96px); }
+    #opponents[data-count="5"][data-viewer] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #opponents[data-count="3"] .pos-1 { grid-column: 2; }
+    #opponents[data-count="3"] .pos-2 { grid-column: 1; }
+    #opponents[data-count="4"] .pos-1 { grid-column: 3; grid-row: 1; }
+    #opponents[data-count="4"] .pos-2 { grid-column: 2; grid-row: 1; }
+    #opponents[data-count="4"] .pos-3 { grid-column: 1; grid-row: 1; }
+    #opponents[data-count="5"] .pos-1, #opponents[data-count="5"] .pos-4 { grid-row: 1; }
+    #opponents[data-count="8"][data-viewer] {
+        grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: max-content max-content;
+        --seat-w: min(20vw, clamp(42px, calc(var(--field-h, 520px) * .14), 82px));
+    }
+    #opponents[data-count="8"] .pos-1 { grid-column: 6 / span 2; grid-row: 2; }
+    #opponents[data-count="8"] .pos-2 { grid-column: 7 / span 2; grid-row: 1; }
+    #opponents[data-count="8"] .pos-3 { grid-column: 5 / span 2; grid-row: 1; }
+    #opponents[data-count="8"] .pos-4 { grid-column: 3 / span 2; grid-row: 1; }
+    #opponents[data-count="8"] .pos-5 { grid-column: 1 / span 2; grid-row: 1; }
+    #opponents[data-count="8"] .pos-6 { grid-column: 4 / span 2; grid-row: 2; }
+    #opponents[data-count="8"] .pos-7 { grid-column: 2 / span 2; grid-row: 2; }
+    #opponents[data-count="8"] .seat .s-top .seal { width: 16px; height: 16px; font-size: 9px; }
+    #opponents[data-count="8"] .seat .s-top .seal.faction { display: none; }
+    #opponents[data-count="8"] .seat .s-hero { font-size: 11px; letter-spacing: 0; }
+    #opponents[data-count="8"] .s-plate { padding: 0 2px; gap: 1px; }
+    #opponents[data-count="8"] .seat-equips { max-height: 18px; }
+    #opponents[data-count][data-viewer="spectator"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #opponents[data-count="3"][data-viewer="spectator"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #opponents[data-count="5"][data-viewer="spectator"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #opponents[data-count][data-viewer="spectator"] > .seat { grid-row: auto; grid-column: auto; }
+    .battle[data-seat-count] .arena {
+        top: calc((var(--seats-b, 180px) + var(--action-top, 100%)) / 2);
+        width: 92%; --pile-w: clamp(27px, calc(var(--arena-space, 140px) * .35), 60px);
+    }
+    .battle[data-seat-count="8"] .arena { width: 92%; }
+    .battle[data-seat-count] .table-card:not(.old) figcaption { max-width: 80vw; }
+    .battle[data-seat-count] .hud-row .hud-pile { display: none; }
+    .hud-row { gap: 6px; }
+    .hud-mode { font-size: 10px; }
+    .battle[data-seat-count="8"] .hud-ids { gap: 5px; }
+    .battle[data-seat-count="8"] .hud-ids .seal { width: 15px; height: 15px; font-size: 9px; }
+    .battle[data-seat-count="8"] .hud-goal { display: none; }
+    .battle[data-seat-count] .my-hero .skill-btns { max-height: 96px; overflow-y: auto; }
+}
+@media (max-height: 680px) and (max-width: 600px) and (orientation: portrait) {
+    .battle[data-seat-count="8"] .phase-banner { display: none; }
+    #opponents[data-count="8"][data-viewer] { gap: 5px; }
+    #opponents[data-count="8"] .seat-equips { display: none; } /* full equipment remains in the seat's info dialog */
+    #opponents[data-count="8"] .seat .plaque-row { display: none; }
+    #opponents[data-count="8"] .seat-namebar { margin-top: 2px; }
+    #opponents[data-count="8"] .seat .s-hero { font-size: 10px; }
+    #opponents[data-count="8"] .s-hand { min-width: 11px; width: 11px; }
+}
+
+/* Landscape with limited vertical space: a compact strip leaves the
+   central card area, actions and lower hand row unobstructed. */
+@media (max-height: 560px) and (orientation: landscape) {
+    #opponents[data-count][data-viewer] {
+        inset: calc(var(--hud-b, 32px) + 5px) 10px auto;
+        grid-template-rows: max-content; gap: 7px;
+        --seat-w: clamp(42px, calc(var(--field-h, 250px) * .26), 76px);
+    }
+    #opponents[data-count="3"][data-viewer] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #opponents[data-count="4"][data-viewer] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #opponents[data-count="5"][data-viewer] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #opponents[data-count="8"][data-viewer] { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    #opponents[data-count="3"] .pos-1 { grid-column: 2; }
+    #opponents[data-count="3"] .pos-2 { grid-column: 1; }
+    #opponents[data-count="4"] .pos-1, #opponents[data-count="4"] .pos-3,
+    #opponents[data-count="5"] .pos-1, #opponents[data-count="5"] .pos-4,
+    #opponents[data-count="8"] .pos-1, #opponents[data-count="8"] .pos-2,
+    #opponents[data-count="8"] .pos-6, #opponents[data-count="8"] .pos-7 { grid-row: 1; }
+    #opponents[data-count] .plaque-row { display: none; }
+    #opponents[data-count] .seat-equips { max-height: 16px; }
+    #opponents[data-count="8"] .seat-equips { display: none; }
+    #opponents[data-count="8"] .seat .s-top .seal.faction { display: none; }
+    #opponents[data-count="8"] .seat-namebar { margin-top: 3px; }
+    #opponents[data-count="8"] .s-hero { font-size: 10px; }
+    #opponents[data-count="8"][data-viewer="spectator"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    #opponents[data-count][data-viewer="spectator"] > .seat { grid-row: auto; grid-column: auto; }
+    .battle[data-seat-count] .arena {
+        top: calc((var(--seats-b, 110px) + var(--action-top, 100%)) / 2);
+        --pile-w: clamp(24px, calc(var(--arena-space, 90px) * .38), 50px);
+    }
+    .battle[data-seat-count="8"] .arena { width: min(72%, 500px); }
+    .battle[data-seat-count] .phase-banner { display: none; }
+    .battle[data-seat-count] .my-hero .skill-btns { max-height: 42px; overflow-y: auto; }
+    .hud-mode { font-size: 10px; }
+    .battle[data-seat-count] .table-card:not(.old) figcaption { max-width: 42vw; }
+}
