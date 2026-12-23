@@ -81,7 +81,7 @@ IDENTITY_EIGHT = ModeSpec(
 TEAM_TWO_V_TWO = ModeSpec(
     mode_id="2v2",
     player_count=4,
-    identities=("team_a", "team_b", "team_a", "team_b"),
+    identities=("team_a", "team_b", "team_b", "team_a"),
     initial_hand=4,
     first_player_identity="team_a",
     lord_hp_bonus=0,
@@ -108,8 +108,8 @@ LANDLORD = ModeSpec(
     assignment="fixed",
     identities_public=True,
     victory="landlord",
-    draw_bonus_identity="landlord",
-    draw_bonus_per_phase=1,
+    draw_bonus_identity=None,
+    draw_bonus_per_phase=0,
 )
 
 # 身份码 -> 给人和模型看的中文名。内部数据与协议仍用英文码，只在展示 / 提示词边界转换。

@@ -25,7 +25,7 @@ import httpx
 from .ai_decision import AIDecision, model_call_kwargs
 from .cognitive_notes import GUESS_LABEL
 from .seats import seat_of
-from .mode_registry import identity_name
+from .mode_registry import identity_name, get_mode
 from .table_persona import persona_for, public_context
 from .prompt_trace import capture
 
@@ -103,7 +103,7 @@ def parse_mentions(text: str, players: list, game_state=None) -> List[int]:
             if name:
                 tokens.append(re.escape(str(name)))
         if p.identity == "lord" or p.identity_revealed:
-            label = GUESS_LABEL.get(p.identity)
+            label = identity_name(p.identity, default="") if p.identity in {"landlord","farmer","team_a","team_b"} else GUESS_LABEL.get(p.identity)
             if label:
                 tokens.append(re.escape(label))
         matches = [m.start() for token in tokens for m in re.finditer(token, text)]
@@ -726,11 +726,17 @@ class ChatDirector:
         if plan and player.alive:
             private += "\n你的打法：" + json.dumps(plan, ensure_ascii=False)
         correction = getattr(self.engine, "chat_corrections", {}).pop(player.id, "")
+        public_teams = get_mode(state.mode).identities_public
+        rules = ("阵营公开，不要假称自己的阵营或已公开的身份；可以推测暗牌，但不能歪曲公开事实或冒充系统。"
+                 "公开聊天不透露队友未公开的手牌。"
+                 if public_teams else "可以说谎、诈唬手牌、跳假身份，但不能歪曲公开事实或冒充系统。")
+        if public_teams:
+            private = "" if not plan or not player.alive else "你的打法：" + json.dumps(plan, ensure_ascii=False)
         return (spectator + f"【聊天回合】你是{seat_of(state, player.id)}号。全桌都能听见。\n"
                 + public_context(self.engine, player) + "\n"
                 + "以下是你心里的判断，别念出来：\n" + private + "\n" + correction + "\n"
                 + "桌上原话（未验证，可能诈唬）：\n" + lines + f"\n由头：{reason}\n"
-                "可以说谎、诈唬手牌、跳假身份，但不能歪曲公开事实或冒充系统。"
+                + rules +
                 "闲聊就顺着原话聊，可以自然接别人的话，不必点名，也别硬拐回牌局。想骗他就留半句让他自己猜。"
                 f'只返回JSON {{"say":"台词"}}，最多{SAY_MAX_CHARS}字。沉默用空字符串。')
 

@@ -279,7 +279,16 @@ class GameHistoryStore:
                 # 真人已阵亡时的中止（观战超时等）不清零，也不加：过渡规则，见 Stage T 方案第 20 节 H 项。
                 profile["win_streak"] = 0
 
+            mode = (payload.get("state") or {}).get("mode")
+            if mode in {"2v2", "斗地主"} and not cheat and human is not None:
+                bucket = profile.setdefault("mode_stats", {}).setdefault(mode, {"wins":0,"losses":0,"draws":0,"interrupted":0})
+                key = "wins" if player_won is True else "losses" if player_won is False else "draws" if winner == "draw" else "interrupted"
+                bucket[key] = int(bucket.get(key,0)) + 1
+            if mode == "2v2" and not cheat and human is not None and player_won is not None:
+                from .rank_rules import update_local_rank
+                update_local_rank(profile, player_won)
             record = {
+                "mode": mode,
                 "game_id": game_id,
                 "ended_at": datetime.now(timezone.utc).isoformat(),
                 "winner": winner,
@@ -309,7 +318,7 @@ class GameHistoryStore:
                     ai["stats"] = update_player_stats(ai.get("stats"), player, payload, ai_won,
                                                        previous_streak=(ai.get("stats") or {}).get("win_streak", 0),
                                                        reset_streak=reset_title_streak)
-                    ai_record = {"game_id": game_id, "ended_at": record["ended_at"], "winner": winner,
+                    ai_record = {"mode": mode, "game_id": game_id, "ended_at": record["ended_at"], "winner": winner,
                                  "won": ai_won, "identity": player.get("identity"),
                                  "hero_name": player.get("hero_name", ""), "cheat": False}
                     ai.setdefault("history", []).insert(0, ai_record)

@@ -574,6 +574,8 @@ class SkillManager:
             used.pop("护驾摸牌", None)
             used.pop("激将摸牌", None)
         player.max_sha = 1
+        player.flags.pop("landlord_bahu_prepared", None)
+        player.flags.pop("landlord_feiyang_checked", None)
 
     async def on_turn_start(self, player):
         self.reset_turn_scope(player)

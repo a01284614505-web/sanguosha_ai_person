@@ -97,7 +97,7 @@ def test_pair_group_hidden_and_response():
     opt = {"kind":"choose_cards", "options":[{"card":a.hand[0]}], "hidden_indices":[0]}
     assert "保留值" not in report(e, request=opt)
     req = {"requested_name":"无懈可击", "options":[],
-           "context":{"card_name":"过河拆桥", "targets":[ally], "layer":1}}
+           "context":{"card_name":"过河拆桥", "targets":[b], "layer":1}}
     assert "本层抵消净值+" in e.ai_decision.build_response_prompt(me, req)
     req["context"]["layer"] = 2
     assert "本层抵消净值-" in report(e, request=req)
@@ -227,7 +227,10 @@ def test_eight_seat_harvest_branch_and_real_gateway_budget():
     gateway = AsyncMock(side_effect=choose_peach)
     with patch.dict("os.environ", SANGUOSHA_TACTICS_API_KEY="offline-test",
                    SANGUOSHA_TACTICS_API_URL="https://example.invalid/v1"), \
-         patch("game_engine.ai_decision.AIGateway.call_ai",gateway):
+         patch("game_engine.ai_decision.AIGateway.call_ai",gateway), \
+         patch("game_engine.decision_rollout.monotonic", return_value=0.0), \
+         patch("game_engine.local_tactical_simulation.monotonic", return_value=0.0):
+        # Deterministic synthetic path; the separate zero-second budget test covers expiry.
         row = asyncio.run(match("8人身份局",2001,True,Budget(1),"offline",5,1))
     assert row["calls"] == 1 and row["invalid"] == 0
     assert row["plays"][0]["paired"]

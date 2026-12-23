@@ -121,6 +121,7 @@ def dump_engine(engine) -> Dict[str, Any]:
             "completed_turns": engine.completed_turns, "request_seq": engine._request_seq,
             "effect_seq": engine._effect_seq, "log_seq": engine._log_seq,
             "game_log": engine.game_log, "usage_stats": engine.usage_stats,
+            "draft_record": engine.draft_record,
             "decision_log": engine.decision_log, "chat_log": engine.chat_log,
             "blocked_chat": engine.blocked_chat, "chat_corrections": engine.chat_corrections,
             "table_chat": list(engine.table_chat), "chat_counts": engine._chat_counts,
@@ -249,6 +250,7 @@ def restore_engine(payload: Dict[str, Any], engine_class):
         "trustee_degrade_reason": "_trustee_degrade_reason", "trustee_generation": "_trustee_generation",
     }
     for source, target in mapping.items(): setattr(engine, target, values[source])
+    engine.draft_record = values.get("draft_record", [])
     engine.table_chat.clear(); engine.table_chat.extend(values["table_chat"])
     engine._chat_counts = values["chat_counts"]
     engine.stats.by_player = {int(pid): row for pid, row in payload["stats"].items()}

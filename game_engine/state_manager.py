@@ -278,9 +278,10 @@ class GameState:
         if self._initial_hands_dealt:
             return
         self._initial_hands_dealt = True
+        from .rank_rules import initial_bonus
         initial_hand = get_mode(self.mode).initial_hand
         for player in self.players:
-            for _ in range(initial_hand):
+            for _ in range(initial_hand + initial_bonus(self, player)):
                 if self.deck:
                     player.hand.append(self.deck.pop(0))
         if (self.game_config.get("ai_ablation") or {}).get("live_card_knowledge", True) is not False:
@@ -465,7 +466,7 @@ class GameState:
         )
         self.card_move_events.append(event)
         if self.card_knowledge:
-            apply_move(self.card_knowledge, event, card, top=deck_top)
+            apply_move(self.card_knowledge, event, card, top=deck_top, state=self)
         open_zones = {"equipment", "judge", "shown", "discard"}
         if from_zone == "hand":
             face_visible = visibility == "public" and to_zone in open_zones

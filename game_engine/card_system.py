@@ -521,6 +521,9 @@ class CardSystem:
         candidates = [card for card, _zone, _hidden in entries]
         hidden = [i for i, (_card, _zone, is_hidden) in enumerate(entries) if is_hidden]
         places = [(target, zone) for _card, zone, _hidden in entries]
+        from .rank_rules import can_see_teammate_hand
+        if reason in {"顺手牵羊", "过河拆桥"} and can_see_teammate_hand(self.game_state, chooser.id, target.id):
+            hidden = []
         chosen = await self.engine.ask_choose_cards(
             chooser, prompt, candidates, min_n=1, max_n=1, zone="mixed",
             cancelable=False, hidden_indices=hidden, places=places,
@@ -1121,6 +1124,12 @@ class CardSystem:
             logger.info(f"  → {killer.name}误杀忠臣，弃置所有牌")
             await self._discard_player_zones(killer, "lord_killed_loyalist", include_judge=False)
 
+        if self.engine is not None and mode.victory == "landlord":
+            from .landlord_rules import compensate
+            await compensate(self.engine, victim)
+        if self.game_state.mode == "2v2":
+            from .rank_rules import settle_death
+            await settle_death(self, victim)
         from .identity_system import IdentitySystem
         victory = IdentitySystem.check_victory(self.game_state.players, self.game_state.mode)
         if victory.get("game_over"):

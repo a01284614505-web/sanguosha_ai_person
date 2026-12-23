@@ -650,10 +650,10 @@ def test_eight_player_draft_uses_three_disjoint_candidates():
 
 
 @pytest.mark.parametrize("mode,count", [("2v2", 3), ("斗地主", 2)])
-def test_standard_draft_is_rejected_for_unsupported_modes(mode, count):
-    with pytest.raises(ValueError, match="正式选将"):
-        MainEngine.normalize_config({"mode": mode, "hero_draft": "standard",
-                                     "ais": [{"name": f"AI{i}"} for i in range(count)]})
+def test_team_modes_accept_explicit_standard_draft(mode, count):
+    formal = MainEngine.normalize_config({"mode": mode, "hero_draft": "standard",
+                                         "ais": [{"name": f"AI{i}"} for i in range(count)]})
+    assert formal["hero_draft"] == "standard"
     cfg = MainEngine.normalize_config({"mode": mode, "ais": [{"name": f"AI{i}"} for i in range(count)]})
     assert cfg["hero_draft"] == "free"
 

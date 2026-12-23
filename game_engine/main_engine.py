@@ -41,7 +41,7 @@ from .rollout_logging import RolloutLogger, silent
 
 logger = RolloutLogger(__name__)
 _LEGACY_VIEWER = object()  # Omitted means the single-player adapter; None means public-only.
-from . import hero_draft, peixiu
+from . import hero_draft, peixiu, landlord_rules
 from .hero_registry import HeroRegistry
 from .protocol import ENGINE_EVENT, PROVIDERS
 
@@ -79,6 +79,13 @@ class MainEngine:
             "engine": "MainEngine-v2",
             "supported_modes": [row["id"] for row in supported_modes()],
             "modes": supported_modes(),
+            "mode_rules": {
+                "斗地主": {"standard_draft": True, "initial_hand": 4, "bid": {"min": 1, "max": 3, "pass": 0},
+                        "landlord_hp_bonus": 1, "scene_skills": ["跋扈", "飞扬", "共苦"]},
+                "2v2": {"standard_draft": True, "teams": [[1,4],[2,3]], "rank_human_seats": [1,2,3,4],
+                        "first_turn_draw_modifier": -1, "initial_hands": [4,4,4,5],
+                        "teammate_hand_visible": True, "teammate_death_draw": 1, "local_rank": True},
+            },
             "hero_count": registry.count(),
             "worldbook_hero_count": registry.count(),
             "generated_skill_count": stats["total_classes"],
@@ -344,7 +351,8 @@ class MainEngine:
         mode = get_mode(self.game_state.mode)
         bonus = (mode.draw_bonus_per_phase
                  if player.identity == mode.draw_bonus_identity else 0)
-        return max(0, int(base) + int(bonus))
+        from .rank_rules import draw_penalty
+        return max(0, int(base) + int(bonus) - draw_penalty(self, player))
 
     async def announce_judge(self, player: Player, card, judge_for: str, effective=None, result_text: str = ""):
         """判定结果通知：前端在牌桌中央展示判定牌与“生效/失效”，并等待动画 ACK 后再继续结算。
@@ -391,6 +399,10 @@ class MainEngine:
             return
         before_discard = len(self.game_state.discard_pile)
         before_hand = list(player.hand)
+        if self.game_state.mode == "斗地主":
+            await landlord_rules.before_phase(self, player, phase)
+            if self.game_aborted or not player.alive:
+                return
         skill_result = await self.skill_manager.before_phase(player, phase)
         if self.game_aborted:
             return
@@ -454,6 +466,7 @@ class MainEngine:
                     "death_round": p.flags.get("death_round"),
                     # 正式选将中还没定武将的座位显示"选将中"（前端座位牌直接取 hero_name）。
                     "hero_name": self._hero_name(p) or ("选将中" if self._draft is not None and not p.hero else ""),
+                    "scene_skills": landlord_rules.scene_skills(p) if landlord_rules.is_mode(self) else [],
                     "hero": {
                         "id": (p.hero or {}).get("id", ""),
                         "name": self._hero_name(p),
@@ -518,6 +531,11 @@ class MainEngine:
             "trustee": self.trustee_status(),
             "shown_pool": copy.deepcopy(self.shown_pool) if self.shown_pool else None,
         }
+        if gs.mode == "2v2" and viewer is not None:
+            from .rank_rules import teammate
+            partner = teammate(gs, viewer)
+            snapshot["teammate_hand"] = ({"player_id": partner.id,
+                 "cards": [card_to_dict(c) for c in partner.hand]} if partner else None)
         if self.hero_draft_mode == "standard":
             # 只带公开信息：阶段、主公是谁、还在选的座位。候选武将绝不放进状态快照。
             draft = self._draft
@@ -562,11 +580,21 @@ class MainEngine:
         logger.info("\n🎮 游戏开始！\n")
         self._started_at = self.time_source()
         if not self._restored_from_checkpoint:
-            assigned = self.identity_system.assign_identities(
-                self.game_state.players,
-                self.game_state.mode,
-                self.game_config.get("identity_card") or {},
-            )
+            if landlord_rules.is_mode(self) and self.hero_draft_mode == "standard":
+                assigned = await landlord_rules.assign_by_bid(self)
+                if self.game_aborted:
+                    await self._emit_game_end_once()
+                    return self.game_state.winner
+            else:
+                assigned = self.identity_system.assign_identities(
+                    self.game_state.players,
+                    self.game_state.mode,
+                    self.game_config.get("identity_card") or {},
+                )
+            if self.game_state.mode == "2v2":
+                from .rank_rules import ordered_players
+                assigned = self.identity_system.assign_identities(
+                    ordered_players(self.game_state), "2v2", self.game_config.get("identity_card") or {})
             if not assigned:
                 raise ValueError(f"当前引擎暂不支持该模式或人数不匹配: {self.game_state.mode}/{len(self.game_state.players)}人")
 
@@ -589,7 +617,8 @@ class MainEngine:
             self._notes_round = self.game_state.round_number
             if self.hero_draft_mode == "standard":
                 # 身份已分完、武将未定：从这里开始状态快照里带"选将中"，直到 _draft_heroes 结束。
-                self._draft = {"stage": "lord", "lord_id": first_player.id, "pending": set()}
+                stage = "team" if mode.mode_id == "2v2" else "landlord_heroes" if mode.mode_id == "斗地主" else "lord"
+                self._draft = {"stage": stage, "lord_id": None if stage == "team" else first_player.id, "pending": set()}
         if not self._restored_from_checkpoint:
             # Lord bonus and initial deal are the baseline, not a tactical swing.
             self.position_memory = global_evaluation.PositionMemory()
@@ -691,7 +720,7 @@ class MainEngine:
         return registry.all_heroes()
 
     async def _draft_pick(self, player: Player, candidates: List[Dict], stage: str,
-                          lord: Player) -> Dict:
+                          lord: Player, *, teammate_candidates=None) -> Dict:
         """让一名玩家（真人或 AI）从候选里选一名武将，走统一的选择请求通道。"""
         lord_hero = hero_draft.public_hero_card(lord.hero) if lord is not player else None
         mode = get_mode(self.game_state.mode)
@@ -714,6 +743,9 @@ class MainEngine:
                 "hp_bonus": mode.lord_hp_bonus if player.identity == mode.first_player_identity else 0,
             },
         }
+        if teammate_candidates is not None:
+            request["draft"]["teammate_candidates"] = [
+                hero_draft.public_hero_card(hero) for hero in teammate_candidates]
         result = await self.request_choice(player, request)
         chosen = result.get("choice")
         if not isinstance(chosen, dict):
@@ -754,7 +786,13 @@ class MainEngine:
         })
 
     async def _draft_heroes(self):
-        """身份已分完：主公先选并公开 → 主公未选的放回将池 → 其余人同时选 → 补发起手牌。"""
+        """按玩法选将：身份局主公先选，2v2 队友候选互见，同时作出独立合法选择。"""
+        if self.game_state.mode == "2v2":
+            from .rank_rules import draft_heroes
+            return await draft_heroes(self)
+        if landlord_rules.is_mode(self):
+            await landlord_rules.draft(self)
+            return
         state = self.game_state
         pool = self._draft_pool()
         rng = state._rng
@@ -1992,7 +2030,9 @@ class MainEngine:
             if self.game_aborted:
                 result, status = self._empty_choice_result(request.get("kind", "confirm")), "game_ended"
             else:
-                if request.get("kind") == "choose_hero" and input_status == "timeout":
+                if request.get("skill_name") == "叫地主" and input_status == "timeout":
+                    raw = [0]
+                elif request.get("kind") == "choose_hero" and input_status == "timeout":
                     # 选将超时：随机选一名并记战报，不借此开启整局托管。
                     raw = self._draft_random_pick(player, request)
                 else:
@@ -2103,6 +2143,22 @@ class MainEngine:
             # 候选不足以完成最小选择量：不发无效询问，也不产生任何选择。
             return {"bool": False, "cards": [], "status": "invalid"}
         hidden = set(hidden_indices or [])
+        # A blinded skill (e.g. 突袭) still conceals the card-to-index mapping even
+        # in team games where a player can inspect a teammate's hand outside the prompt.
+        if self.game_state.mode == "2v2" and places:
+            from .rank_rules import can_see_teammate_hand
+            by_owner = {}
+            for i in hidden:
+                if not 0 <= i < len(cand_list) or i >= len(places):
+                    continue
+                owner, z = places[i]
+                if z == "hand" and can_see_teammate_hand(self.game_state, player.id, owner.id):
+                    by_owner.setdefault(owner.id, []).append(i)
+            for indices in by_owner.values():
+                cards = [cand_list[i] for i in indices]
+                self.game_state._rng.shuffle(cards)
+                for i, card in zip(indices, cards):
+                    cand_list[i] = card
         options = []
         for i, c in enumerate(cand_list):
             if i in hidden:

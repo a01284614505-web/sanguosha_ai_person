@@ -407,8 +407,13 @@ def start_ledger(state, catalogue, *, degraded=False):
         for z, cards in _zones(p).items():
             if z in OPEN:
                 public[p.id, z] = tuple(map(face_of, cards))
+    from .rank_rules import can_see_teammate_hand
     ledger = CardKnowledge(catalogue, {
-        p.id: (sizes, {**public, **{(p.id, z): tuple(map(face_of, _zones(p)[z])) for z in PRIVATE}})
+        p.id: (sizes, {**public,
+                      **{(p.id, z): tuple(map(face_of, _zones(p)[z])) for z in PRIVATE},
+                      **{(partner.id, "hand"): tuple(map(face_of, partner.hand))
+                         for partner in state.players
+                         if can_see_teammate_hand(state, p.id, partner.id)}})
         for p in state.players
     }, degraded=degraded)
     ledger.last_move = state._card_move_sequence
@@ -421,11 +426,22 @@ def sees_move_face(viewer_id, src, dst, visibility):
             or (type(viewer_id) is int and viewer_id in (src[0], dst[0])))
 
 
-def apply_move(ledger, event, card, *, top=False):
+def apply_move(ledger, event, card, *, top=False, state=None):
     src, dst = (event.from_owner, event.from_zone), (event.to_owner, event.to_zone)
     face = face_of(card)
+    if getattr(state, "mode", None) != "2v2":
+        ledger.move(event.sequence, {
+            pid: Move(src, dst, face if sees_move_face(pid, src, dst, event.visibility) else None, top)
+            for pid in ledger.views
+        })
+        return
+    from .rank_rules import can_see_teammate_hand
+    def visible(pid):
+        return (sees_move_face(pid, src, dst, event.visibility) or
+                (state is not None and any(zone == "hand" and can_see_teammate_hand(state, pid, owner)
+                                           for owner, zone in (src, dst))))
     ledger.move(event.sequence, {
-        pid: Move(src, dst, face if sees_move_face(pid, src, dst, event.visibility) else None, top)
+        pid: Move(src, dst, face if visible(pid) else None, top)
         for pid in ledger.views
     })
 
@@ -438,9 +454,13 @@ def current_view(state, pid):
         if all(view.capacity(z) == n for z, n in sizes.items()):
             # Cross-check only own and public faces; same-count opaque replacements
             # must never affect a spectator solely because of the new hidden face.
+            rank = getattr(state, "mode", None) == "2v2"
+            if rank:
+                from .rank_rules import can_see_teammate_hand
             for p in state.players:
                 for z, cards in _zones(p).items():
-                    if (z in OPEN or p.id == pid) and Counter(map(face_of, cards)) != view.fixed.get((p.id, z), Counter()):
+                    visible = (z in OPEN or p.id == pid or (rank and z == "hand" and can_see_teammate_hand(state, pid, p.id)))
+                    if visible and Counter(map(face_of, cards)) != view.fixed.get((p.id, z), Counter()):
                         return None
             if Counter(map(face_of, state.discard_pile)) == view.fixed.get(DISCARD, Counter()):
                 return view

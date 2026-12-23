@@ -176,6 +176,12 @@ class WorldbookManager:
             sections.append(f"本局模式：{spec.mode_id}。初始阵容：{composition}。"
                             + ("开局只有主公身份公开，其他身份须依据证据判断。" if not spec.identities_public
                                else "本局身份与阵营公开。"))
+            if spec.mode_id == "斗地主":
+                from .landlord_rules import RULE_TEXT
+                sections.append("【本玩法规则（优先于身份局通用说明）】" + RULE_TEXT)
+            elif spec.mode_id == "2v2":
+                from .rank_rules import RULE_TEXT
+                sections.append("【本玩法规则（优先于身份局通用说明）】" + RULE_TEXT)
             seats = "、".join(
                 f"{player_label(game_state, p.id)}/{(p.hero or {}).get('name', '未知武将')}"
                 for p in sorted(game_state.players, key=lambda p: seat_of(game_state, p.id))
@@ -709,7 +715,7 @@ class AIDecision:
         笔记存在 engine.notes 独立结构里，不在会话消息里；会话被压缩后每次决策仍会从这里完整注入。
         """
         notes = getattr(self.engine, "notes", None)
-        if notes is None or not getattr(player, "is_ai", False):
+        if notes is None or not getattr(player, "is_ai", False) or player.identity in {"team_a", "team_b", "landlord", "farmer"}:
             return ""
         notes.ensure(player.id)
         block = notes.prompt_block(player.id)
@@ -1373,6 +1379,17 @@ class AIDecision:
             # 无懈保守：不拦有益锦囊；指向自己就拦（原行为）；忠臣在第一层替公开的主公挡有害锦囊。
             context = request.get("context") or {}
             layer = int(context.get("layer") or 1)
+            if player.identity in {"team_a", "team_b", "landlord", "farmer"}:
+                policy = PublicPolicy(self.engine, player)
+                targets = context.get("targets") or []
+                sides = [policy.side.get(t.get("id") if isinstance(t, dict) else t.id, 0)
+                         for t in targets]
+                if sides:
+                    beneficial = context.get("card_name") in self.BENEFICIAL_TRICKS
+                    # Positive hostility = enemy. Odd layers cancel an effect;
+                    # even layers restore it. Protect allies, disrupt enemy benefit.
+                    value = sum(sides) * (1 if beneficial else -1)
+                    return indices[0] if value * (1 if layer % 2 else -1) > 0 else None
             if (layer % 2 == 0 and len(context.get("targets") or []) == 1
                     and (self.engine.game_config.get("ai_ablation") or {}).get("public_policy", True)):
                 # 偶数层会恢复原锦囊，不能反制保护自己的无懈。
@@ -1453,10 +1470,21 @@ class AIDecision:
             # 正式选将的规则兜底：按身份给候选打分（打分表见 hero_draft.py）。
             choices = request.get("choices") or []
             draft = request.get("draft") or {}
+            if player.identity in {"team_a", "team_b"} and choices:
+                from .rank_rules import pick_hero
+                return [pick_hero(choices, draft.get("teammate_candidates") or [], player.identity,
+                                  draft.get("seat"), self.rng)]
             return [hero_draft.pick_by_rules(choices, player.identity, draft.get("lord_hero"), self.rng)] if choices else []
 
         if kind == "choose_option":
             choices = request.get("choices") or []
+            if request.get("skill_name") == "叫地主":
+                from .landlord_rules import bid_by_rules
+                return bid_by_rules(request)
+            if request.get("skill_name") == "共苦" and player.hp <= 1:
+                for i, c in enumerate(choices):
+                    if c.get("key") == "recover":
+                        return [i]
             return [0] if choices else []
 
         if kind == "choose_players":
@@ -1480,6 +1508,10 @@ class AIDecision:
             known_friendly = {"lord", "loyalist"} if player.identity in ("lord", "loyalist") else {player.identity}
             known_enemy = ({"rebel", "spy"} if player.identity in ("lord", "loyalist")
                            else {"lord", "loyalist"} if player.identity == "rebel" else set())
+            if player.identity in {"team_a", "team_b"}:
+                known_enemy = {"team_b" if player.identity == "team_a" else "team_a"}
+            elif player.identity in {"landlord", "farmer"}:
+                known_enemy = {"farmer" if player.identity == "landlord" else "landlord"}
             ranked = []
             for i, pid in enumerate(cand_ids):
                 candidate = players_map.get(pid)
@@ -1526,6 +1558,16 @@ class AIDecision:
                 return (-score if intent in ("gain", "obtain", "benefit") else score, index)
 
             indexed = sorted(enumerate(cand_cards), key=card_rank)
+            if skill_strategy and request.get("skill_name") == "飞扬":
+                cheap = [(i,c) for i,c in indexed if c is not None][:2]
+                if len(cheap) < 2:
+                    return []
+                cost = sum(CARD_TABLE[c.name].discard_keep_score if c.name in CARD_TABLE else 20 for _,c in cheap)
+                important = any(c.name == "乐不思蜀" for c in player.judge_area)
+                return [i for i,_ in cheap] if cost <= (100 if important else 70) else []
+            if skill_strategy and request.get("skill_name") == "飞扬判定":
+                order = {"乐不思蜀":0,"闪电":1,"兵粮寸断":2}
+                return [min(range(len(cand_cards)),key=lambda i:order.get(getattr(cand_cards[i],"name",""),3))] if cand_cards else []
             if request.get("skill_name") == "爵制":
                 return [i for i, _ in indexed[:min_n]]
             if skill_strategy and request.get("skill_name") in {"制衡", "清俭"}:
@@ -1542,6 +1584,9 @@ class AIDecision:
 
     def _hero_draft_prompt(self, player, request: Dict) -> str:
         """选将提示：只给自己的身份、主公已公开的武将和候选技能全文，不含任何他人的隐藏信息。"""
+        if request.get("skill_name") == "叫地主":
+            options = "\n".join(f"{i}. {c['label']}" for i,c in enumerate(request.get("choices") or []))
+            return request["prompt"] + "\n" + options + '\n返回 JSON：{"reasoning":"叫分依据","option_indices":[候选编号]}。'
         draft = request.get("draft") or {}
         spec = get_mode(self.engine.game_state.mode)
         counts = {}
@@ -1558,6 +1603,18 @@ class AIDecision:
         elif lord_hero:
             lines.append("主公已公开选择：" + hero_draft.hero_text(lord_hero))
             lines.append("主公技只有主公能用；你不是主公，选带主公技的武将等于白占一个名额。")
+        if spec.mode_id == "斗地主":
+            from .landlord_rules import RULE_TEXT
+            lines.append(RULE_TEXT)
+            partner_cards = draft.get("teammate_candidates") or []
+            if partner_cards:
+                lines.append("你的农民队友候选（仅你与队友可见，尚未最终选择）："+"；".join(hero_draft.hero_text(h) for h in partner_cards))
+        if spec.mode_id == "2v2":
+            lines.append("1/4号同队，2/3号同队；队友候选可见，但只能从自己的候选中选择。主公技不能发动。")
+            candidates = draft.get("teammate_candidates") or []
+            if candidates:
+                lines.append("你的队友备选武将（仅用于配合，不可选择）：")
+                lines.extend(hero_draft.hero_text(hero) for hero in candidates)
         lines.append(f"候选武将共{len(request.get('choices') or [])}名（编号即 option_indices）：")
         for index, hero in enumerate(request.get("choices") or []):
             lines.append(f"{index}. {hero_draft.hero_text(hero)}")
@@ -1581,7 +1638,7 @@ class AIDecision:
                 or not (self.engine.game_config.get("global_settings") or {}).get("choice_ai_enabled", True)):
             return self.simple_choice_decision(player, request)
         messages = [
-            {"role": "system", "content": "你是一名三国杀玩家，正在身份局的选将阶段。只依据给出的信息选择武将，"
+            {"role": "system", "content": "你是一名三国杀玩家，正在当前玩法的选将阶段。只依据给出的信息选择武将，"
                                           "并严格按要求返回 JSON。"},
             {"role": "user", "content": self._hero_draft_prompt(player, request)},
         ]
@@ -1626,7 +1683,7 @@ class AIDecision:
 
     async def make_choice_decision(self, player, request: Dict) -> List[int]:
         """Choose only server-issued indices; MainEngine validates the live snapshot."""
-        if request.get("kind") == "choose_hero":
+        if request.get("kind") == "choose_hero" or request.get("skill_name") == "叫地主":
             return await self._make_hero_draft_decision(player, request)
         api_key = player.ai_config.get("api_key", "")
         self.last_local_reason[player.id] = None

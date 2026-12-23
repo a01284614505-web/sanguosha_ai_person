@@ -21,7 +21,7 @@ from .skill_runtime_core import is_lord_skill_type
 LORD_EXTRA_RANDOM = 2        # 主公候选：全部主公技武将 + 随机 N 名非主公武将
 CANDIDATES_PER_PLAYER = 5    # 其余每人的候选张数（将池不够时自动减少，见 candidates_per_player）
 
-IDENTITY_LABEL = {"lord": "主公", "loyalist": "忠臣", "rebel": "反贼", "spy": "内奸"}
+from .mode_registry import IDENTITY_NAME as IDENTITY_LABEL
 
 
 # ---------------------------------------------------------------- 主公技判定（单一真相源）
@@ -38,12 +38,11 @@ def is_lord_hero(hero: Optional[Dict]) -> bool:
 
 
 def supports_hero_draft(mode_id: str) -> bool:
-    """哪些模式启用正式选将：目前只有"有主公"的身份局（5 人、8 人）。
-
-    2v2、斗地主身份固定且公开，没有"主公先选并公开"的环节，保持原来的自由选将。
-    """
+    """正式选将可用于身份局、2v2 与斗地主，由各模式专属引擎处理。"""
+    if mode_id == "2v2":
+        return True
     try:
-        return get_mode(mode_id).victory == "identity"
+        return get_mode(mode_id).victory in {"identity", "landlord"}
     except ValueError:
         return False
 
@@ -100,6 +99,10 @@ IDENTITY_WEIGHT = {
     "loyalist": (0.5, 1.5, 2.0),
     "rebel": (2.0, 0.5, 0.0),
     "spy": (1.0, 1.5, 0.5),
+    "team_a": (1.3, 1.1, 1.25),
+    "team_b": (1.3, 1.1, 1.25),
+    "landlord": (1.8, 2.0, 0.3),
+    "farmer": (1.6, 0.9, 1.5),
 }
 LORD_SKILL_BONUS = 1.5       # 主公自己选到主公技武将：技能能用，加分
 LORD_SKILL_WASTED = 1.5      # 非主公选主公技武将：主公技用不上，扣分

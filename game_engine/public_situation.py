@@ -113,7 +113,13 @@ def build_private_situation(engine, viewer) -> dict[str, Any]:
             }}
             for target_id, entry in note_store.view(player.id).items()
         ]
+    from .rank_rules import teammate
+    partner = teammate(engine.game_state, player)
+    rank_private = ({"teammate_hand": {"player_id": partner.id,
+                                     "cards": [card_to_dict(c) for c in partner.hand]}}
+                    if partner is not None else {})
     return {
+        **rank_private,
         "schema_version": 1,
         "public_state_version": build_public_situation(engine)["state_version"],
         "viewer_id": player.id,

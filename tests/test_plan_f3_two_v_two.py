@@ -1,4 +1,4 @@
-"""F3 second mode: four-seat alternating-team 2v2 backend contract."""
+"""F3 second mode: four-seat adjacent-team 2v2 backend contract."""
 
 import asyncio
 import logging
@@ -36,13 +36,13 @@ def all_cards(state):
 
 def test_two_v_two_metadata_config_fixed_seats_and_open_teams():
     spec = get_mode("2v2")
-    assert spec.identities == ("team_a", "team_b", "team_a", "team_b")
+    assert spec.identities == ("team_a", "team_b", "team_b", "team_a")
     assert spec.player_count == 4 and spec.ai_count == 3
     assert spec.initial_hand == 4 and spec.lord_hp_bonus == 0
     assert spec.rebel_kill_draw == 0 and spec.lord_kills_loyalist_discards is False
     assert supported_modes()[2] == {
         "id": "2v2", "player_count": 4, "ai_count": 3,
-        "identity_pool": ["team_a", "team_b", "team_a", "team_b"],
+        "identity_pool": ["team_a", "team_b", "team_b", "team_a"],
         "initial_hand": 4, "first_player_identity": "team_a", "lord_hp_bonus": 0,
         "turn_order": "seat_clockwise", "identities_public": True,
         "victory": "team_elimination",
@@ -53,7 +53,7 @@ def test_two_v_two_metadata_config_fixed_seats_and_open_teams():
     assert [player.identity for player in engine.game_state.players] == list(spec.identities)
     assert all(player.identity_revealed for player in engine.game_state.players)
     assert assigned["first_player"] is engine.game_state.players[0]
-    assert all(len(player.hand) == 4 for player in engine.game_state.players)
+    assert [len(p.hand) for p in engine.game_state.players] == [4,4,4,5]
 
 
 def test_two_v_two_rejects_wrong_player_count_and_identity_card():
@@ -70,7 +70,7 @@ def test_two_v_two_team_elimination_and_no_identity_kill_rewards():
         engine = MainEngine(normalize_config(config()))
         players = engine.game_state.players
         IdentitySystem.assign_identities(players, "2v2")
-        a1, b1, a2, b2 = players
+        a1, b1, b2, a2 = players
         b1.alive = b2.alive = False
         assert IdentitySystem.check_victory(players, "2v2") == {
             "game_over": True, "winner": "team_a", "message": "A队获胜！"}

@@ -262,7 +262,9 @@ class PositionMemory:
         if board is None:
             return ""
         seats = seat_map(engine.game_state)
-        lines = ["【全局推演】身份为行为估计，分值越高越有利，非胜率。正为友，负为敌。",
+        header = ("【全局推演】阵营已公开，分值越高越有利，非胜率。正为友，负为敌。"
+                  if board.spec.identities_public else "【全局推演】身份为行为估计，分值越高越有利，非胜率。正为友，负为敌。")
+        lines = [header,
                  board.summary(seats)]
         if len(self.balance_history) > 1:
             own = camp(viewer.identity)
@@ -419,6 +421,10 @@ class Board:
             swing -= 3*self.side[target]*roles.get("lord", 0)
         elif not any(t != target and self.side[t] == self.side[target] for t in self.live):
             swing -= 3*self.side[target]
+        elif self.spec.mode_id == "2v2":
+            swing += .35*self.side[target]  # surviving teammate draws one
+        elif self.spec.mode_id == "斗地主" and roles.get("farmer", 0) > .99:
+            swing += .7*self.side[target]  # surviving farmer's optional two cards / heal
         return swing
 
     def score(self, action, targets):

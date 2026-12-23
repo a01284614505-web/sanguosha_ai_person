@@ -22,6 +22,9 @@ RISK_GUIDANCE = (
 
 
 def goal_block(player):
+    if player.identity in ("team_a", "team_b"):
+        return ("【你的目标与代价】\n" + GOALS[player.identity]
+                + "一四号同队、二三号同队；同队可见手牌，敌方手牌保密。不要在公开聊天中泄露队友暗牌。\n")
     if player.identity in ("team_a", "team_b", "landlord", "farmer"):
         return "【你的目标与代价】\n" + GOALS[player.identity] + "阵营公开，各人手牌保密。\n"
     return "【你的目标与代价】\n" + GOALS.get(player.identity, "依据你的身份争取胜利。") + (

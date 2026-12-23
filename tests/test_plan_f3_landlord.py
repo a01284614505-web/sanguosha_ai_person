@@ -39,15 +39,15 @@ def test_landlord_metadata_fixed_open_roles_and_opening():
     spec = get_mode("斗地主")
     assert spec.identities == ("landlord", "farmer", "farmer")
     assert spec.player_count == 3 and spec.ai_count == 2
-    assert spec.lord_hp_bonus == 1 and spec.draw_bonus_per_phase == 1
+    assert spec.lord_hp_bonus == 1 and spec.draw_bonus_per_phase == 0
     assert spec.rebel_kill_draw == 0 and spec.lord_kills_loyalist_discards is False
     assert supported_modes()[3] == {
         "id": "斗地主", "player_count": 3, "ai_count": 2,
         "identity_pool": ["landlord", "farmer", "farmer"], "initial_hand": 4,
         "first_player_identity": "landlord", "lord_hp_bonus": 1,
         "turn_order": "seat_clockwise", "identities_public": True,
-        "victory": "landlord", "draw_bonus_identity": "landlord",
-        "draw_bonus_per_phase": 1,
+        "victory": "landlord", "draw_bonus_identity": None,
+        "draw_bonus_per_phase": 0,
     }
     engine = MainEngine(normalize_config(config()))
     assigned = IdentitySystem.assign_identities(engine.game_state.players, "斗地主")
@@ -78,11 +78,13 @@ def test_landlord_victory_hp_bonus_draw_bonus_and_no_identity_rewards():
         first.max_hp += get_mode("斗地主").lord_hp_bonus
         first.hp += get_mode("斗地主").lord_hp_bonus
         assert landlord.max_hp == original_max + 1 and landlord.hp == landlord.max_hp
-        assert engine.phase_draw_count(landlord) == 3
+        assert engine.phase_draw_count(landlord) == 2
         assert engine.phase_draw_count(farmer1) == 2
 
         before = len(landlord.hand)
         engine.game_state.current_player = landlord
+        engine.game_state.current_phase = Phase.PREPARE
+        await engine._execute_phase_with_ui(Phase.PREPARE)
         engine.game_state.current_phase = Phase.DRAW
         await engine.phase_controller.draw_phase()
         assert len(landlord.hand) == before + 3
@@ -118,6 +120,7 @@ def test_landlord_draw_bonus_composes_with_yingzi_and_tuxi(
         engine.game_state.current_phase = Phase.DRAW
         before_hand = len(landlord.hand)
         before_deck = len(engine.game_state.deck)
+        await engine._execute_phase_with_ui(Phase.PREPARE)
         await engine._execute_phase_with_ui(Phase.DRAW)
         assert len(landlord.hand) == before_hand + expected_hand_gain
         assert len(engine.game_state.deck) == before_deck - expected_deck_loss
@@ -134,6 +137,7 @@ def test_landlord_draw_bonus_composes_with_luoyi_replacement():
         engine.game_state.current_player = landlord
         engine.game_state.current_phase = Phase.DRAW
         before_deck = len(engine.game_state.deck)
+        await engine._execute_phase_with_ui(Phase.PREPARE)
         await engine._execute_phase_with_ui(Phase.DRAW)
         # 裸衣仍亮三张并按原规则取牌，地主模式另摸一张。
         assert len(engine.game_state.deck) == before_deck - 4

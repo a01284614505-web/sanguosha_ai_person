@@ -1,18 +1,22 @@
 """唯一的公开座次映射。内部 ID 保持不变；主公起按行动顺序编号，包含阵亡者。"""
 
-IDENTITY_NAMES = {"lord": "主公", "loyalist": "忠臣", "rebel": "反贼", "spy": "内奸"}
+from .mode_registry import IDENTITY_NAME as IDENTITY_NAMES
 
 
 def seat_map(state):
     players = list(getattr(state, "players", None) or [])
+    if getattr(state, "mode", None) == "2v2":
+        from .rank_rules import ordered_players
+        return {p.id: i for i, p in enumerate(ordered_players(state), 1)}
     fixed = getattr(state, "_public_seats", None)
     if fixed is not None:
         return fixed
-    anchor = next((i for i, p in enumerate(players) if getattr(p, "identity", None) == "lord"), 0)
+    anchor_role = "landlord" if getattr(state, "mode", None) == "斗地主" else "lord"
+    anchor = next((i for i, p in enumerate(players) if getattr(p, "identity", None) == anchor_role), 0)
     ordered = players[anchor:] + players[:anchor]
     mapping = {p.id: i for i, p in enumerate(ordered, 1)}
     # 身份分配之前的预览不能锁定开局座次。
-    if any(getattr(p, "identity", None) == "lord" for p in players):
+    if any(getattr(p, "identity", None) == anchor_role for p in players):
         state._public_seats = mapping
     return mapping
 
