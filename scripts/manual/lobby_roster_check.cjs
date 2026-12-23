@@ -12,7 +12,8 @@ const vm = require('node:vm');
         return byId.get(id);
     }
     const calls = [];
-    const window = {};
+    const window = { location: {} };
+    const session = new Map(), local = new Map();
     let socket;
     class FakeWebSocket {
         constructor() { this.listeners = {}; socket = this; }
@@ -28,7 +29,11 @@ const vm = require('node:vm');
         location: {protocol: 'http:', port: '8888', hostname: '127.0.0.1'},
         WebSocket: FakeWebSocket, setTimeout: () => 1, clearTimeout() {},
         SGS: {
-            esc: String, store: {}, toast() {},
+            esc: String, store: {
+                get: (key, fallback) => local.has(key) ? local.get(key) : fallback,
+                set: (key, value) => local.set(key, value),
+                sset: (key, value) => session.set(key, value),
+            }, toast() {},
             async fetchJSON(url) {
                 calls.push(url);
                 if (url === '/api/providers') return {providers: []};
@@ -48,7 +53,7 @@ const vm = require('node:vm');
             }));
         },
         assignments: ['ai_7', 'ai_3', 'ai_1', 'ai_2', 'ai_5', 'ai_6', 'ai_4'],
-        modes: [{id: '5人身份局', ai_count: 4}, {id: '8人身份局', ai_count: 7}],
+        modes: [{id: '5人身份局', ai_count: 4, identities_public: false, victory: 'identity'}, {id: '8人身份局', ai_count: 7, identities_public: false, victory: 'identity'}],
         selectedMode: '5人身份局', current: 6,
     });
     await lobby.loadProviders();
@@ -63,10 +68,36 @@ const vm = require('node:vm');
     lobby.selectedMode = '8人身份局';
     lobby.renderDraftOption(true);
     lobby.renderGuests();
-    assert.equal(element('freeDraft').checked, true);
-    assert.equal(element('freeDraft').disabled, true);
-    assert.equal((element('guestRow').innerHTML.match(/规则 AI/g) || []).length, 7);
-    assert.doesNotMatch(element('guestRow').innerHTML, /模型对弈/);
+    assert.equal(element('freeDraft').checked, false);
+    assert.equal(element('freeDraft').disabled, false);
+    assert.equal((element('guestRow').innerHTML.match(/模型对弈/g) || []).length, 7);
+    assert.doesNotMatch(element('guestRow').innerHTML, /规则 AI/);
+    Object.assign(lobby, {savePrefs() {}, dialog: {open: false}, pendingProfileSaves: [], prefs: {}});
+    element('playerName').value = '测试牌友';
+    element('chatLevel').value = 'normal';
+    element('chatEnabled').checked = true;
+    local.set('lobbyAIMigrated', true);
+    for (const [index, a] of lobby.aiConfigs.entries()) {
+        a.apiKey = 'fake-local-test-' + index;
+        a.model = 'mock-' + index;
+    }
+    await lobby.startGame();
+    let cfg = session.get('gameConfig');
+    assert.equal(cfg.mode, '8人身份局');
+    assert.equal(cfg.hero_draft, 'standard');
+    assert.equal(window.location.href, 'game.html');
+    assert.equal(cfg.ais.length, 7);
+    assert.equal(cfg.ais[0].model, 'mock-6');
+    assert.equal(cfg.ais[0].apiKey, 'fake-local-test-6');
+    assert.equal(cfg.ais[6].apiKey, 'fake-local-test-3');
+    assert.ok(local.get('gameConfig').ais.every(a => a.apiKey === ''));
+    assert.equal(local.get('gameConfig').trustee_default.apiKey, '');
+    element('freeDraft').checked = true;
+    await lobby.startGame();
+    assert.equal(session.get('gameConfig').hero_draft, 'free');
+    assert.equal(window.location.href, 'select_hero.html');
+    assert.equal(session.get('gameConfig').ais.length, 7);
+    element('freeDraft').checked = false;
     lobby.selectedMode = '5人身份局';
     lobby.renderDraftOption(true);
     assert.equal(element('freeDraft').checked, false);

@@ -168,6 +168,14 @@ class WorldbookManager:
         if hero_text:
             sections.append(hero_text)
         if game_state is not None:
+            # Public role composition, never the actual hidden assignment. It belongs in
+            # the per-table prefix (L1), not shared global rules (L0) or turn history.
+            spec = get_mode(getattr(game_state, "mode", "5人身份局"))
+            counts = {identity: spec.identities.count(identity) for identity in dict.fromkeys(spec.identities)}
+            composition = "、".join(f"{identity_name(identity)}{count}名" for identity, count in counts.items())
+            sections.append(f"本局模式：{spec.mode_id}。初始阵容：{composition}。"
+                            + ("开局只有主公身份公开，其他身份须依据证据判断。" if not spec.identities_public
+                               else "本局身份与阵营公开。"))
             seats = "、".join(
                 f"{player_label(game_state, p.id)}/{(p.hero or {}).get('name', '未知武将')}"
                 for p in sorted(game_state.players, key=lambda p: seat_of(game_state, p.id))

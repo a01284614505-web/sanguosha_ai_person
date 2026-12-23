@@ -228,7 +228,7 @@
             const box = document.getElementById('modeCards');
             const descriptions = {
                 '5人身份局': '你和四个 AI 打一局。主公开局亮身份，其他人是谁，要看他们怎么打。',
-                '8人身份局': '单机体验 · 自由选将，七席均使用本地规则 AI。',
+                '8人身份局': '八人身份局：一主、二忠、四反、一内。七位 AI 牌友可各自使用规则或模型，也可席间聊天。',
                 '2v2': '四人公开队伍对抗，你与 AI 队友迎战对方。',
                 '斗地主': '地主坐首席、体力 +1；每个摸牌阶段多摸 1 张。两名农民公开同队对抗地主。'
             };
@@ -306,7 +306,6 @@
             const box = document.getElementById('freeDraft');
             const note = document.getElementById('freeDraftNote');
             if (!box) return;
-            supported = supported && this.activeMode()?.id !== '8人身份局';
             box.disabled = !supported;
             if (!supported) {
                 if (box.dataset.forced !== '1') box.dataset.previousChecked = String(box.checked);
@@ -315,7 +314,11 @@
                 box.checked = box.dataset.previousChecked === 'true';
             }
             box.dataset.forced = supported ? '' : '1';
-            note.textContent = supported ? '勾选后开局前在选将页任选武将；默认关闭，身份分完后按正式规则选将' : '此模式暂用自由选将';
+            note.textContent = supported
+                ? (this.activeMode()?.id === '8人身份局'
+                    ? '默认正式选将：主公先选，其他七席各分独立候选（内置将池为每席3名）；勾选后可自由选将'
+                    : '勾选后开局前在选将页任选武将；默认关闭，身份分完后按正式规则选将')
+                : '此模式暂用自由选将';
         }
 
         // 保存“称呼 / 席间聊天 / 记住 Key”等偏好到 localStorage['lobbyPrefs']。
@@ -455,7 +458,7 @@
             row.innerHTML = this.assignments.slice(0, aiCount).map((aiId, i) => {
                 const a = this.aiConfigs.find(item => item.aiId === aiId) || this.aiConfigs[i];
                 const provider = this.providers.find(p => p.value === a.provider);
-                const hasKey = active?.id !== '8人身份局' && !!(a.apiKey && a.apiKey.trim());
+                const hasKey = !!(a.apiKey && a.apiKey.trim());
                 return '<div class="frame guest"><select class="ai-player-select" data-seat="' + i + '" aria-label="选择' + SEAT_NAMES[i] + '号位 AI 选手">' + this.aiRoster.map(player => '<option value="' + esc(player.id) + '"' + (player.id === aiId ? ' selected' : '') + '>' + esc(player.name) + '</option>').join('') + '</select><button type="button" class="guest-config" data-ai="' + i + '" aria-label="配置' + esc(a.name) + '">' +
                 '<span class="seat-no">' + SEAT_NAMES[i] + '</span>' +
                     '<span><strong>' + esc(a.name) + '</strong>' +
@@ -609,8 +612,6 @@
                 return;
             }
             const ais = this.collectAIConfigs();
-            const eight = this.selectedMode === '8人身份局';
-            if (eight) ais.forEach(ai => { ai.apiKey = ''; });
             const deckId = document.getElementById('deckSelect').value;
             const first = this.providers.find(p => p.value === (ais[0] && ais[0].provider));
             const config = {
@@ -630,7 +631,7 @@
                 cheat_mode: document.getElementById('cheatMode').checked,
                 hide_dead_identity: document.getElementById('hideDeadIdentity').checked,
                 // standard = 正式选将（直接进对局，选将面板在对局页内）；free = 自由选将（沿用选将页）
-                hero_draft: !eight && this.supportsHeroDraft() && !document.getElementById('freeDraft').checked ? 'standard' : 'free',
+                hero_draft: this.supportsHeroDraft() && !document.getElementById('freeDraft').checked ? 'standard' : 'free',
                 custom_worldbook: store.get('worldbook', []),
                 // 默认模型托管沿用大厅第一席的连接配置，Key 只随 sessionStorage 传给本局。
                 trustee_default: ais[0] ? Object.assign({}, ais[0]) : null

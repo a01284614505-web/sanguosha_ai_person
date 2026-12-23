@@ -622,13 +622,13 @@ def test_chat_turn_request_shape_small_output_cache_tail_and_decision_identical_
     ai = seats(engine)[1]
     run(_speak(engine))
     sent = gateway.calls[0]
-    assert sent["max_tokens"] == 120 and sent["return_usage"] is True
+    assert sent["max_tokens"] == 256 and sent["return_usage"] is True
     session = engine.ai_decision.get_session(ai)
     assert sent["cache_prefix_len"] == session["prefix_len"]
     assert sent["cache_tail_index"] == len(sent["messages"]) - 2, "断点在临时尾巴之前的最后一条会话消息"
     for key, value in model_call_kwargs(ai).items():
         assert sent[key] == value
-    for needle in ("40字", "沉默", "说谎", "诈唬", "跳假身份", '"say"'):
+    for needle in ("80字", "沉默", "说谎", "诈唬", "跳假身份", '"say"'):
         assert needle in sent["messages"][-1]["content"]
 
 
@@ -652,14 +652,14 @@ def test_tail_quotes_table_speech_and_neutralises_forged_engine_marks():
     assert tail.count("」") == tail.count("「"), "发言里的引号被换掉，无法伪造一条新的引用"
 
 
-def test_reply_parsing_accepts_json_plain_text_and_silence_and_cuts_to_forty_chars():
+def test_reply_parsing_accepts_json_plain_text_and_silence_and_cuts_to_eighty_chars():
     from game_engine.chat_director import ChatDirector
 
     assert ChatDirector.parse_say('{"say": "三号心里有数"}') == "三号心里有数"
     assert ChatDirector.parse_say('好的：{"say": "我不信"} 谢谢') == "我不信"
     assert ChatDirector.parse_say('{"say": ""}') == ""
     assert ChatDirector.parse_say("来战！") == "来战！"
-    assert len(ChatDirector.parse_say(json.dumps({"say": "字" * 80}))) == 40
+    assert len(ChatDirector.parse_say(json.dumps({"say": "字" * 120}))) == 80
     engine, clock, gateway = make_engine(keyed=(1,), gateway=FakeGateway(reply='{"say": ""}'))
     run(_speak(engine))
     assert ai_lines(engine) == [] and len(gateway.calls) == 1, "沉默：花了一次调用但桌上没有发言"

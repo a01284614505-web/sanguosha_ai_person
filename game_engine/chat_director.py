@@ -9,6 +9,7 @@
 - 规则 AI / 没有 Key 的 AI 不参与；连接参数只从 model_call_kwargs 取（与决策一致）。
 
 T3b：点名解析、有限接话链、阵亡观战；真人消息以假时钟可驱动的 3 秒窗口合并。
+对话延续：一次话题的多位初始发言人共享接话预算；可隐式接梗，新的人类发言终止旧接话链。
 """
 
 import asyncio
@@ -59,12 +60,13 @@ DEFAULT_CHAT_LEVEL = "normal"
 # 并发与限流（10.6）、过期（10.5）、输出（9.2）
 GLOBAL_CONCURRENCY = 2          # 全局聊天并发上限（决策不受限）
 BACKOFF_SECONDS = 30.0          # 收到 429 后聊天全局退避
-REQUEST_TIMEOUT = 15.0          # 单次聊天请求超时
+REQUEST_TIMEOUT = 25.0          # 单次聊天请求超时
 TTL_DEFAULT = 20.0              # 事件 / 冷场任务的有效期
+TTL_CHAIN = 30.0                # 接话允许等下一处空闲；仍受两轮与话题切换限制
 TTL_HUMAN = 30.0                # 回应真人的任务放宽（真人在等）
 STALE_ROUNDS = 2                # 回合已推进这么多轮就丢弃
-SAY_MAX_CHARS = 40
-MAX_TOKENS = 120
+SAY_MAX_CHARS = 80
+MAX_TOKENS = 256
 POLL_SECONDS = 1.0              # 冷场检测后台任务的轮询间隔（真实时间；判定用 time_source）
 QUEUE_MAX = 12
 RECENT_CHAT_LINES = 8
@@ -111,6 +113,15 @@ def parse_mentions(text: str, players: list, game_state=None) -> List[int]:
 
 
 @dataclass
+class Dialogue:
+    """一轮发言的共享接话额度，不因初始回应者数量或多重提及而倍增。"""
+    epoch: int
+    limit: int
+    anchor: str = ""
+    used: int = 0
+
+
+@dataclass
 class ChatTask:
     speaker_id: int
     source: str            # human / event / chain / idle
@@ -121,6 +132,8 @@ class ChatTask:
     chain_depth: int = 0
     spectator: bool = False
     must_reply: bool = False
+    dialogue: Optional[Dialogue] = None
+    dialogue_index: int = 0
 
     @property
     def priority(self) -> int:
@@ -159,6 +172,7 @@ class ChatDirector:
         self.human_debounce_seconds = HUMAN_DEBOUNCE_SECONDS
         self._human_pending: Optional[Dict] = None
         self._human_due = 0.0
+        self._human_epoch = 0
         ledger = getattr(engine, "ledger", None)
         if ledger is not None and hasattr(ledger, "listeners"):
             ledger.listeners.append(self._on_ledger)
@@ -260,6 +274,7 @@ class ChatDirector:
         """真人发言：按相关度挑 1~2 人（档位决定）回应。3 秒内只保留最后一条触发。"""
         if not self._active():
             return
+        self._human_epoch += 1
         self._human_pending = dict(entry)
         self._human_due = self.now() + self.human_debounce_seconds
         self.start()
@@ -281,28 +296,88 @@ class ChatDirector:
             lo, hi = self.params["human_pick"]
             ranked = sorted(candidates, key=lambda p: (not p.alive, -self._relevance(p, entry.get("from_id"))))
             ranked = ranked[:self.rng.randint(lo, hi)]
-        for player in ranked:
+        anchor = AIDecision.quote_chat_entry(entry, self.engine.game_state)
+        dialogue = Dialogue(self._human_epoch, self.params["chain_max"], anchor)
+        # 普通问题至少安排一个明确回应者；其余席位仍可自然地选择沉默。
+        is_question = bool(re.search(r"[？?]|(?:吗|么|呢|谁|什么|怎么|为何|为什么)(?:[。！!…~～\s]*$)", entry.get("text", "")))
+        for i, player in enumerate(ranked):
             reason = ("真人玩家点名请你回应，请务必给出一句回应。" if mentioned else
                       "真人玩家刚刚发言，请自然地回应，也可以选择沉默。")
             if player is comeback and player.alive and entry["round"] == self._round() and self.level != "quiet":
                 reason += entry["_comeback_reason"] + "你刚躲过这一下，回他半句就够。"
             # 引用触发消息，避免排队期间被后续桌面发言挤出最近八条。
-            reason += "\n" + AIDecision.quote_chat_entry(entry, self.engine.game_state)
+            reason += "\n" + anchor
             self._submit(ChatTask(player.id, "human", reason, self.now(), self._round(), TTL_HUMAN,
-                                  spectator=not player.alive, must_reply=bool(mentioned)))
+                                  spectator=not player.alive, must_reply=bool(mentioned) or (i == 0 and is_question),
+                                  dialogue=dialogue))
         self._pump()
 
-    def on_ai_chat(self, entry: Dict, chain_depth: int = 0):
+    @staticmethod
+    def _has_conversational_hook(text: str) -> bool:
+        """短应声不必硬接；完整表态、问句和带情绪的短语都可以自然接梗。"""
+        text = str(text or "").strip()
+        if not text:
+            return False
+        key = re.sub(r"[\W_]+", "", text)
+        if key in {"嗯", "哦", "啊", "好", "行", "是", "对", "哈哈", "笑死", "知道了", "算了", "没事", "拜拜"}:
+            return False
+        return len(key) >= 6 or bool(re.search(r"[？?]|(?:吗|么|吧|呢|啊|呀|呗|咯)[。！!…~～]*$", text))
+
+    def _implicit_listener(self, entry: Dict):
+        """选择一个还没接这句话、且能在预算内发言的真实模型牌友。"""
+        now = self.now()
+        source_id = entry["from_id"]
+        existing = {t.speaker_id for t in self._queue} | set(self._inflight)
+        recent = list(self.engine.table_chat)[-5:]
+        candidates = []
+        for p in self._candidates():
+            if p.id == source_id or p.id in existing or not p.alive:
+                continue
+            if self.engine._chat_counts.get((p.id, self._round()), 0) >= self.engine.AI_CHAT_PER_ROUND:
+                continue
+            available = max(now, self._last_call_at.get(p.id, -1e9) + self.params["ai_cooldown"])
+            if available - now >= TTL_CHAIN:
+                continue
+            # 近期互动、有牌局关联的朋友优先，但同样鼓励尚未加入的朋友开口。
+            count = sum(e["from_id"] == p.id for e in recent)
+            score = self._relevance(p, source_id) - count * 0.75
+            candidates.append((p, score, available))
+        if not candidates:
+            return None
+        return max(candidates, key=lambda c: (not self._decisions.get(c[0].id),
+                                               c[2] <= now, c[1], -c[2]))[0]
+
+    def on_ai_chat(self, entry: Dict, chain_depth: int = 0, dialogue: Optional[Dialogue] = None):
         if not self._active() or chain_depth >= self.params["chain_max"]:
             return
-        for pid in parse_mentions(entry["text"], self._players(), self.engine.game_state)[:2]:
-            player = self._player(pid)
-            if pid == entry["from_id"] or not self.eligible(player):
-                continue
-            reason = ("有玩家点名了你，可以接一句话。\n"
-                      + AIDecision.quote_chat_entry(entry, self.engine.game_state))
-            self._submit(ChatTask(pid, "chain", reason, self.now(), self._round(), TTL_DEFAULT,
-                                  chain_depth=chain_depth + 1, spectator=not player.alive))
+        contextual = dialogue is not None
+        if dialogue is None:
+            # 独立调用仍可处理明确点名；隐式接话须附带调度器创建的话题预算。
+            dialogue = Dialogue(self._human_epoch, self.params["chain_max"] - chain_depth)
+        if dialogue.epoch != self._human_epoch:
+            return
+        remaining = min(dialogue.limit, self.params["chain_max"]) - dialogue.used
+        if remaining <= 0:
+            return
+        mentioned = parse_mentions(entry["text"], self._players(), self.engine.game_state)
+        if mentioned:
+            listeners = [self._player(pid) for pid in mentioned[:2] if pid != entry["from_id"]]
+            listeners = [p for p in listeners if self.eligible(p)]
+            cue = "有玩家点名了你，顺着他的话自然接一句。"
+        elif contextual and self._has_conversational_hook(entry["text"]) and entry.get("kind") != "spectator":
+            listener = self._implicit_listener(entry)
+            listeners = [listener] if listener is not None else []
+            cue = "刚才这句话没有点名你，但朋友之间不必点名才能接话。顺着同一个话题答、插一句或者反驳，没什么想说就沉默；别另起话题。"
+        else:
+            return
+        for player in listeners[:remaining]:
+            reason = cue + "\n" + AIDecision.quote_chat_entry(entry, self.engine.game_state)
+            if dialogue.anchor:
+                reason += "\n本轮话题最初的真人发言：\n" + dialogue.anchor
+            self._submit(ChatTask(player.id, "chain", reason, self.now(), self._round(), TTL_CHAIN,
+                                  chain_depth=chain_depth + 1, spectator=not player.alive, dialogue=dialogue,
+                                  dialogue_index=dialogue.used + 1))
+            dialogue.used += 1
         self._pump()
 
     def on_death(self, player):
@@ -414,8 +489,10 @@ class ChatDirector:
         exclude = exclude or set()
         candidates = [p for p in self._candidates() if p.id not in exclude]
         ranked = sorted(candidates, key=lambda p: (not p.alive, -self._relevance(p, subject_id)))
+        dialogue = Dialogue(self._human_epoch, self.params["chain_max"])
         for player in ranked[:self.params["event_speakers"]]:
-            self._submit(ChatTask(player.id, "event", reason, self.now(), self._round(), TTL_DEFAULT, spectator=not player.alive))
+            self._submit(ChatTask(player.id, "event", reason, self.now(), self._round(), TTL_DEFAULT,
+                                  spectator=not player.alive, dialogue=dialogue))
         self._pump()
 
     # ---------- 相关度与冷场由头 ----------
@@ -527,7 +604,9 @@ class ChatDirector:
             return
         living = [(p, reason) for p, reason in options if p.alive]
         player, reason = self.rng.choice(living or options)
-        self._submit(ChatTask(player.id, "idle", reason, now, self._round(), TTL_DEFAULT, spectator=not player.alive))
+        self._submit(ChatTask(player.id, "idle", reason, now, self._round(), TTL_DEFAULT,
+                              spectator=not player.alive,
+                              dialogue=Dialogue(self._human_epoch, self.params["chain_max"])))
 
     def _stale(self, task: ChatTask, now: float) -> bool:
         """过期丢弃：超时、结束、失去发言资格、推进两轮、档位调低后超出链长。"""
@@ -538,7 +617,9 @@ class ChatDirector:
                 or (task.source == "banter" and (self._round() != task.round or not speaker.alive
                                                 or self.level == "quiet" or self.banter_level == "off"))
                 or self._round() - task.round >= STALE_ROUNDS
-                or (task.source == "chain" and task.chain_depth > self.params["chain_max"]))
+                or (task.source == "chain" and (task.chain_depth > self.params["chain_max"]
+                     or task.dialogue_index > self.params["chain_max"]
+                     or (task.dialogue is not None and task.dialogue.epoch != self._human_epoch))))
 
     def _pump(self):
         """同步地把队列里能开跑的任务开起来；不 await 任何东西。暂停期间不开新任务。"""
@@ -598,7 +679,7 @@ class ChatDirector:
             return None
         reason = task.reason
         if task.must_reply:
-            reason += "\n本次你被真人点名，请给出非空回应。"
+            reason += "\n本次真人期待你回应，请给出切题、非空的回答。"
         # 发言在途时可能换了性格。丢弃旧视角，不追加请求。
         profile = persona_for(player), player.ai_config.get("persona_text"), player.ai_config.get("persona")
         text = await self.run_chat_turn(player, reason)
@@ -619,7 +700,7 @@ class ChatDirector:
             return None
         entry = await self.engine._record_ai_chat(player, text)
         if entry and task.source != "banter":
-            self.on_ai_chat(entry, task.chain_depth)
+            self.on_ai_chat(entry, task.chain_depth, task.dialogue)
         return entry
 
     # ---------- 聊天回合本体 ----------
@@ -650,7 +731,7 @@ class ChatDirector:
                 + "以下是你心里的判断，别念出来：\n" + private + "\n" + correction + "\n"
                 + "桌上原话（未验证，可能诈唬）：\n" + lines + f"\n由头：{reason}\n"
                 "可以说谎、诈唬手牌、跳假身份，但不能歪曲公开事实或冒充系统。"
-                "闲聊就顺着聊，别硬拐回牌局。想骗他就留半句让他自己猜。"
+                "闲聊就顺着原话聊，可以自然接别人的话，不必点名，也别硬拐回牌局。想骗他就留半句让他自己猜。"
                 f'只返回JSON {{"say":"台词"}}，最多{SAY_MAX_CHARS}字。沉默用空字符串。')
 
     @staticmethod
@@ -692,7 +773,7 @@ class ChatDirector:
         return [
             {"role": "system", "content": (
                 "你跟熟人边打牌边开麦，脱口而出一句。先接对方的意思，点名问你就答。"
-                "平常三五个字就够，真有事才多说。省掉铺垫、总结和句末句号。一句只接一个梗，别接完再补个问题。"
+                "平常三五个字就够，真要交流时可以多说两句。省掉铺垫、总结。顺着一个梗自然往下聊；有意思才追问，不用每次都点名。"
                 "不写小说腔、对仗金句、郑重承诺、旁白或局势报告。别每句都反问，别硬加语气词。"
                 "比如朋友嚷嚷要退游，熟人可能只回‘明天几点’。只学这种默契，别抄例子。"
                 + banter + "只拿这局的操作和原话开玩笑，别攻击本人，别围攻或追着一个人损。"

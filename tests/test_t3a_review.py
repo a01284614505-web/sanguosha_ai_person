@@ -207,10 +207,10 @@ def test_chat_tails_never_carry_another_seats_hand():
 
 # ---------- 4. 成本闸门：默认参数 ----------
 
-def test_chat_request_timeout_defaults_to_fifteen_seconds():
+def test_chat_request_timeout_defaults_to_twenty_five_seconds():
     engine, _, _ = make_engine()
-    assert REQUEST_TIMEOUT == 15.0
-    assert ChatDirector(engine).request_timeout == 15.0
+    assert REQUEST_TIMEOUT == 25.0
+    assert ChatDirector(engine).request_timeout == 25.0
 
 
 # ---------- 5. update_settings 只放行 chat_level（更多字段） ----------
