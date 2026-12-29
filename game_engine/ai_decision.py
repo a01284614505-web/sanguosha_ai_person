@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+from .http_client import make_async_client
 from .card_system import armor_blocks_slash, option_label
 from .runtime_paths import asset_root, writable_root
 from .card_table import CARD_TABLE, card_label
@@ -1837,7 +1838,7 @@ class AIGateway:
         body = {"model": model, "messages": messages, "temperature": temperature}
         if max_tokens:
             body["max_tokens"] = int(max_tokens)
-        async with httpx.AsyncClient(timeout=self.timeout) as client:
+        async with make_async_client(timeout=self.timeout) as client:
             response = await client.post(
                 endpoint,
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},

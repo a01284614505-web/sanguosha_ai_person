@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from .http_client import make_client
 from .protocol import PROVIDERS
 
 DEFAULT_BASES = {p["value"]: p["default_url"] for p in PROVIDERS}
@@ -85,7 +86,7 @@ def list_models(provider: str, api_url: Optional[str], api_key: str, *,
     root = _base_url(provider, api_url)
     url, headers, style = _request_spec(provider, root, api_key)
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=False, transport=transport) as client:
+        with make_client(timeout=timeout, follow_redirects=False, transport=transport) as client:
             with client.stream("GET", url, headers=headers) as response:
                 if response.status_code in (401, 403):
                     raise ModelListError("API Key 无效或没有权限（HTTP %d）" % response.status_code)

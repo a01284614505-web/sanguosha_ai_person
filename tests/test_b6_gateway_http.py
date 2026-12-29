@@ -2,14 +2,17 @@
 
 import asyncio
 import json
+import os
 import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
 
 import httpx
 
 from game_engine.ai_decision import AIGateway
+from game_engine.http_client import make_client
 
 
 class _CompletionHandler(BaseHTTPRequestHandler):
@@ -79,3 +82,35 @@ class GatewayHTTPTest(unittest.TestCase):
     def test_timeout_reaches_model_fallback_boundary(self):
         with self.assertRaises(httpx.TimeoutException):
             self.call("timeout", timeout=0.02)
+
+    @staticmethod
+    def _proxy_env(no_proxy):
+        # 代理指向不可达端口：若真的走代理，本地请求必然失败。
+        env = {key: "http://127.0.0.1:9" for key in (
+            "http_proxy", "https_proxy", "all_proxy",
+            "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")}
+        env["NO_PROXY"] = env["no_proxy"] = no_proxy
+        return env
+
+    def test_malformed_no_proxy_degrades_to_direct_instead_of_crashing(self):
+        # NO_PROXY 里带方括号的 IPv6 条目（[::1]）曾让 httpx 构造客户端时
+        # 抛 InvalidURL，且 fallback 边界接不住，整次模型调用崩溃。
+        env = self._proxy_env("localhost,127.0.0.1,[::1]")
+        with patch.dict(os.environ, env):
+            with self.assertLogs("game_engine.http_client", level="WARNING"):
+                content, _usage = self.call("success")
+        self.assertIn("公开理由", content)
+
+    def test_malformed_proxy_env_sync_client_degrades_to_direct(self):
+        env = self._proxy_env("localhost,127.0.0.1,[::1]")
+        with patch.dict(os.environ, env):
+            with self.assertLogs("game_engine.http_client", level="WARNING"):
+                with make_client(timeout=1) as client:
+                    self.assertEqual(client._mounts, {})
+
+    def test_valid_proxy_env_is_still_respected(self):
+        env = self._proxy_env("localhost,127.0.0.1")
+        with patch.dict(os.environ, env):
+            with self.assertNoLogs("game_engine.http_client", level="WARNING"):
+                with make_client(timeout=1) as client:
+                    self.assertTrue(client._mounts)
