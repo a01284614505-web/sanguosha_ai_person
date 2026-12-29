@@ -4,6 +4,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 
+from .http_client import make_client
 from .skin_store import MAX_UPLOAD_BYTES, SkinError, sniff_image
 
 RAW_HOST = "raw.githubusercontent.com"
@@ -39,7 +40,7 @@ def normalize_image_link(value):
 def read_image_link(value, *, client=None):
     url, label = normalize_image_link(value)
     if client is None:
-        with httpx.Client(timeout=8, follow_redirects=False) as transport:
+        with make_client(timeout=8, follow_redirects=False) as transport:
             return read_image_link(value, client=transport)
     try:
         with client.stream("GET", url, follow_redirects=False,
